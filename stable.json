@@ -1,21 +1,19 @@
 {
  "tag": "stable",
- "run_id": "48594555908",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48594555908",
- "time": "2026-12-10 17:11 UTC",
- "result": "failure",
- "pushed": false,
- "image": "",
- "failed_steps": [
-  "image_build"
- ],
+ "run_id": "48607831133",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48607831133",
+ "time": "2026-12-10 18:29 UTC",
+ "result": "success",
+ "pushed": true,
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261207",
+ "failed_steps": [],
  "base": {
   "version": "45.20261207",
   "digest": "sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f"
  },
  "versions": {
   "kwin": "6.8.4-1.fc45",
-  "mpv": "0.41.0-10.fc45",
+  "mpv": "0.42.0",
   "kernel": "7.3.6-ogc4.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
   "lsfg_vk": "lsfg-vk-2.0.0.r19.gbdcea47.tar.xz",
@@ -60,7 +58,7 @@
   ]
  },
  "kstacks": {
-  "built": ""
+  "built": "kstacks2 for Plasma 6.8.4 (/usr/lib64/qt6/plugins/plasma/applets/org.kde.plasma.icontasks.kstacks2.so)"
  },
  "low_latency_layer": {
   "built": "upstream 3138b14ebd059cd540444771dd184fbf7ead2a12 + fix-issue39-pending-cmdbufs.patch",
@@ -69,14 +67,16 @@
  "lsfg_vk": {
   "built": "lsfg-vk-2.0.0.r19.gbdcea47 (sha256 172818c78135)"
  },
- "warnings": [],
+ "warnings": [
+  "mpv: patched build failed: stock mpv-0.41.0-10.fc45.x86_64 installed"
+ ],
  "upstream": {
   "kwin": {
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "CONFIRMED",
-    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
+    "state": "unknown",
+    "detail": ""
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
