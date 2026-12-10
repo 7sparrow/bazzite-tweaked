@@ -7,9 +7,11 @@
 #     bundled as a static meson subproject: it lives inside mpv only, the system libplacebo
 #     (used by ffmpeg and others) is not touched.
 # In: T SPEC N V R OUT. Out: V R (new version), $OUT/SOURCE (notes for the recap).
-GHAPI=https://api.github.com/repos
-ghjson() { curl -fsSL --retry 5 -H 'Accept: application/vnd.github+json' "$GHAPI/$1"; }
-TAG=${MPV_TAG:-$(ghjson mpv-player/mpv/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')}
+# newest release tag (vX.Y.Z, no -rc) straight from git: no GitHub API, so no rate limit on shared CI runners
+latest_tag() { git ls-remote --tags --refs "https://github.com/$1.git" 'v*' | sed 's#.*refs/tags/##' \
+  | grep -E '^v[0-9]+(\.[0-9]+)+$' | sort -V | tail -1; }
+TAG=${MPV_TAG:-$(latest_tag mpv-player/mpv)}
+[ -n "$TAG" ] || { echo "could not find mpv's latest release tag"; exit 1; }
 NV=${TAG#v}
 echo "== mpv source: GitHub $TAG (Fedora's package is $V)"
 echo "mpv $TAG from github.com/mpv-player/mpv (Fedora's package: $V)" > "$OUT/SOURCE"
@@ -33,7 +35,8 @@ done
 need=$(grep -oP "dependency\('libplacebo',\s*version:\s*'>=\s*\K[0-9.]+" "$GSRC/meson.build" || true)
 have=$(rpm -q --qf '%{VERSION}' libplacebo 2>/dev/null || dnf5 -q repoquery --latest-limit 1 --qf '%{version}\n' libplacebo | tail -1)
 if [ -n "$need" ] && [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -1)" != "$need" ]; then
-  LTAG=${LIBPLACEBO_TAG:-$(ghjson haasn/libplacebo/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')}
+  LTAG=${LIBPLACEBO_TAG:-$(latest_tag haasn/libplacebo)}
+  [ -n "$LTAG" ] || { echo "could not find libplacebo's latest release tag"; exit 1; }
   [ "$(printf '%s\n%s\n' "$need" "${LTAG#v}" | sort -V | head -1)" = "$need" ] \
     || { echo "mpv $TAG needs libplacebo >= $need, newest release is $LTAG"; exit 1; }
   echo "== mpv $TAG needs libplacebo >= $need, base has $have: bundling libplacebo $LTAG (static, inside mpv only)"
