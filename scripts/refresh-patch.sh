@@ -9,7 +9,7 @@
 # (needs a manual port; reason in <out file>.why), anything else = error.
 set -euo pipefail
 N=$1; NAME=$2; OLD=$(realpath "$3"); NEW=$(realpath "$4"); OUTF=$(realpath -m "$5")
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+REPO=$(cd "$(dirname "$0")/.." && pwd); mkdir -p "$(dirname "$OUTF")"
 why() { echo "$*" > "$OUTF.why"; echo "manual port needed: $*"; exit 4; }
 source "$REPO/scripts/builder-lib.sh"
 "${DNF[@]}" install rpm-build patch patchutils git-core >/dev/null
