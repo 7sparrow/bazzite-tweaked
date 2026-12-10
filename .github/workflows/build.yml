@@ -88,14 +88,17 @@ jobs:
             echo "kwin=$(q '%{VERSION}-%{RELEASE}' kwin)"
             echo "qt=$(q '%{VERSION}-%{RELEASE}' qt6-qtbase)"
             echo "plasma=$(q '%{VERSION}-%{RELEASE}' plasma-workspace)"
-            echo "mpv=$(podman run --rm $base dnf5 -q repoquery --latest-limit 1 --arch x86_64 --qf '%{version}-%{release}\n' mpv | tail -1)"
+            # mpv is built from its latest GitHub release (scripts/source-mpv.sh); Fedora's package supplies the spec
+            echo "mpv=$(GH_TOKEN=${{ github.token }} gh api repos/mpv-player/mpv/releases/latest --jq .tag_name | sed 's/^v//')"
+            echo "mpvfedora=$(podman run --rm $base dnf5 -q repoquery --latest-limit 1 --arch x86_64 --qf '%{version}-%{release}\n' mpv | tail -1)"
+            echo "ffmpeg=$(podman run --rm $base sh -c 'rpm -qf --qf "%{NAME}-%{VERSION}-%{RELEASE}\n" /usr/lib64/libavcodec.so.* | head -1')"
           } | tee -a "$GITHUB_OUTPUT"
 
       - name: Upstream status of our patches
         run: |
           mkdir -p out
           python3 scripts/upstream-status.py kwin "${{ steps.base.outputs.kwin }}" patches/kwin out/upstream-kwin.json || true
-          mpvver="${{ steps.base.outputs.mpv }}"; python3 scripts/upstream-status.py mpv "${mpvver%-*}" patches/mpv out/upstream-mpv.json || true
+          python3 scripts/upstream-status.py mpv "${{ steps.base.outputs.mpv }}" patches/mpv out/upstream-mpv.json || true
 
       # --- KWin (required; a patch conflict fails the build unless upstream has the fix) ---
       - uses: actions/cache@v4
@@ -113,7 +116,7 @@ jobs:
         id: mpv
         with:
           path: out/mpv
-          key: mpv-${{ steps.base.outputs.mpv }}-${{ hashFiles('patches/mpv/**', 'scripts/build-rpm.sh', 'scripts/builder-lib.sh') }}
+          key: mpv-${{ steps.base.outputs.mpv }}-fedora${{ steps.base.outputs.mpvfedora }}-ffmpeg${{ steps.base.outputs.ffmpeg }}-${{ hashFiles('patches/mpv/**', 'scripts/build-rpm.sh', 'scripts/source-mpv.sh', 'scripts/builder-lib.sh') }}
       - name: Build mpv
         id: mpvbuild
         if: steps.mpv.outputs.cache-hit != 'true'
@@ -124,7 +127,7 @@ jobs:
             set -e; before=$(rpm -qa "mesa-*" | grep -v -i glu | sort)
             dnf5 -y -q --setopt=disable_excludes=* install "mesa-libGLU-devel-$(rpm -q --qf "%{VERSION}-%{RELEASE}" mesa-libGLU)"
             [ "$before" = "$(rpm -qa "mesa-*" | grep -v -i glu | sort)" ] || { echo "Mesa changed while adding GLU headers"; exit 1; }
-            exec /src/scripts/build-rpm.sh mpv /src/out/mpv skip /src/out/upstream-mpv.json' \
+            MPV_TAG=v${{ steps.base.outputs.mpv }} exec /src/scripts/build-rpm.sh mpv /src/out/mpv skip /src/out/upstream-mpv.json' \
             || { echo "::warning::patched mpv failed to build for ${{ steps.base.outputs.mpv }}: image gets stock mpv"; rm -f out/mpv/*.rpm out/mpv/BUILT; }
 
       # --- amdgpu (required) ---
@@ -235,7 +238,7 @@ jobs:
             echo "| Piece | Version | This run |"
             echo "|---|---|---|"
             echo "| KWin | ${{ steps.base.outputs.kwin }} (Qt ${{ steps.base.outputs.qt }}) | $(c '${{ steps.kwin.outputs.cache-hit }}') |"
-            echo "| mpv | ${{ steps.base.outputs.mpv }} | $(c '${{ steps.mpv.outputs.cache-hit }}') |"
+            echo "| mpv | ${{ steps.base.outputs.mpv }} (GitHub release; Fedora has ${{ steps.base.outputs.mpvfedora }}) | $(c '${{ steps.mpv.outputs.cache-hit }}') |"
             echo "| amdgpu | kernel ${{ steps.base.outputs.kver }} | $(c '${{ steps.amdgpu.outputs.cache-hit }}') |"
             echo "| low_latency_layer | upstream ${{ steps.llrev.outputs.sha }} | $(c '${{ steps.llayer.outputs.cache-hit }}') |"
             echo "| lsfg-vk | ${{ steps.lsfgrev.outputs.file }} | $(c '${{ steps.lsfg.outputs.cache-hit }}') |"

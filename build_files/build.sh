@@ -64,6 +64,7 @@ else
   dnf5 -y install mpv
   skip "mpv" "patched build failed: stock $(rpm -q mpv) installed"
 fi
+[ -f "$OUT/mpv/BUILT" ] && [ -f "$OUT/mpv/SOURCE" ] && while IFS= read -r l; do row "mpv source" "ℹ️ info" "$l"; done < "$OUT/mpv/SOURCE"
 patch_rows "$OUT/mpv" mpv
 
 step "amdgpu with generic COLOR_PIPELINE for $KVER"
@@ -108,6 +109,17 @@ step "Packages"
 mapfile -t PKGS < <(sed -e 's/#.*//' -e '/^\s*$/d' /ctx/build_files/packages.txt)
 dnf5 -y install "${PKGS[@]}"
 ok "Packages (packages.txt)" "${#PKGS[@]} packages: ${PKGS[*]}"
+# mesa-libEGL-devel: Bazzite's Mesa is Terra's and every repo excludes mesa-*, so take the -devel of
+# exactly the installed Mesa from terra-mesa; refuse if any Mesa package would move.
+mv=$(rpm -q --qf '%{VERSION}-%{RELEASE}' mesa-libEGL.x86_64); mbefore=$(rpm -qa 'mesa-*' | grep -v -- -devel | sort)
+if dnf5 -y install --enablerepo=terra-mesa --setopt=terra-mesa.includepkgs='mesa-libEGL-devel' \
+     --setopt=disable_excludes=terra-mesa "mesa-libEGL-devel-$mv.x86_64" \
+   && [ "$mbefore" = "$(rpm -qa 'mesa-*' | grep -v -- -devel | sort)" ]; then
+  ok "mesa-libEGL-devel" "$(rpm -q mesa-libEGL-devel) (Terra, matches Mesa $mv)"
+else
+  [ "$mbefore" = "$(rpm -qa 'mesa-*' | grep -v -- -devel | sort)" ] || { echo "Mesa changed while adding mesa-libEGL-devel"; exit 1; }
+  skip "mesa-libEGL-devel" "no Terra mesa-libEGL-devel $mv available"
+fi
 if dnf5 -y install --enablerepo=terra --setopt=terra.includepkgs='luciole*' luciole-nightly; then
   ok "Luciole (Terra)" "$(rpm -q luciole-nightly)"
 else

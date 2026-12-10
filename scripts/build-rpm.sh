@@ -8,10 +8,12 @@
 #   upstream  - already in this version (reverse-applies), or doesn't apply and upstream-status.py
 #               found the upstream fix included: NOT used, reported
 #   conflict  - doesn't apply and no upstream fix found: fail (KWin) or ship stock (mpv), reported
-# Outputs in <out dir>: RPMs, STATUS (patch|status|detail lines), BUILT, or STOCK (= no rebuild needed/possible).
+# Outputs in <out dir>: RPMs, STATUS (patch|status|detail lines), BUILT, or STOCK (= no rebuild needed/possible),
+# SOURCE (notes from an optional scripts/source-<package>.sh hook, which may swap the upstream source,
+# e.g. mpv is built from its latest GitHub release instead of Fedora's tarball).
 set -euo pipefail
 N=$1; OUT=$(realpath -m "$2"); POLICY=${3:-fail}; UP=${4:-}; REPO=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$OUT"; rm -f "$OUT"/*.rpm "$OUT"/STATUS "$OUT"/BUILT "$OUT"/STOCK "$OUT"/DRIFT
+mkdir -p "$OUT"; rm -f "$OUT"/*.rpm "$OUT"/STATUS "$OUT"/BUILT "$OUT"/STOCK "$OUT"/DRIFT "$OUT"/SOURCE
 VR=$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$N" 2>/dev/null) || \
 VR=$(dnf5 -q repoquery --latest-limit 1 --arch x86_64,noarch --qf '%{version}-%{release}\n' "$N" | tail -1)
 V=${VR%-*}; R=${VR##*-}
@@ -21,7 +23,9 @@ dnf_exact install rpm-build dnf5-plugins patch
 T=$(mktemp -d /var/tmp/rpmbuild.XXXXXX)
 curl -fsSL --retry 5 -o "$T/$N.src.rpm" "https://kojipkgs.fedoraproject.org/packages/$N/$V/$R/src/$N-$VR.src.rpm"
 rpm -i --define "_topdir $T" "$T/$N.src.rpm"
-SPEC=$T/SPECS/$N.spec; cp "$SPEC" "$SPEC.orig"
+SPEC=$T/SPECS/$N.spec
+if [ -f "$REPO/scripts/source-$N.sh" ]; then source "$REPO/scripts/source-$N.sh"; fi   # may change V/R/SPEC
+cp "$SPEC" "$SPEC.orig"
 grep -q '^%autosetup.*-p1' "$SPEC" || { echo "spec does not use %autosetup -p1: patch hook needs updating"; exit 1; }
 dnf_exact builddep "$SPEC"
 
@@ -58,7 +62,7 @@ if [ "$conflicts" -gt 0 ]; then
   if [ "$POLICY" = fail ]; then echo "$N: $conflicts patch(es) conflict — failing (previous image stays)"; exit 1; fi
   echo "$N $VR stock: $conflicts patch(es) conflict" > "$OUT/STOCK"; echo "== shipping stock $N"; exit 0
 fi
-if [ ${#applied[@]} -eq 0 ]; then
+if [ ${#applied[@]} -eq 0 ] && [ -z "${BUILD_WITHOUT_PATCHES:-}" ]; then   # a source hook may want its newer source anyway
   echo "$N $VR stock: all patches already upstream" > "$OUT/STOCK"; echo "== nothing to apply: stock $N"; exit 0
 fi
 

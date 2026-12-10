@@ -8,7 +8,8 @@ dnf_exact install --setopt=install_weak_deps=False cmake ninja-build gcc-c++ ext
   'cmake(Qt6Core)' 'cmake(Qt6Qml)' 'cmake(Qt6Quick)' 'cmake(KF6Config)' 'cmake(KF6GlobalAccel)' 'cmake(KF6I18n)' \
   'cmake(KF6KIO)' 'cmake(KF6Notifications)' 'cmake(KF6XmlGui)' 'cmake(KF6Service)' 'cmake(KF6WindowSystem)' \
   'cmake(KF6IconThemes)' 'cmake(Plasma)' 'cmake(PlasmaActivities)' 'cmake(PlasmaActivitiesStats)' \
-  'cmake(KSysGuard)' 'cmake(LibNotificationManager)' 'cmake(LibTaskManager)'
+  'cmake(KSysGuard)' 'cmake(LibNotificationManager)' 'cmake(LibTaskManager)' \
+  'cmake(KF6ItemModels)'   # LibTaskManager's config needs it; its -devel does not pull it in
 rm -rf "$OUT"; mkdir -p "$OUT"
 W=$(mktemp -d /var/tmp/kstacks.XXXXXX)
 cmake -S "$REPO/vendor/kstacks" -B "$W" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF >/dev/null

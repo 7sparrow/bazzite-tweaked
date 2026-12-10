@@ -36,7 +36,7 @@ check_base() {
 dnf_exact() {
   if ! "${DNF[@]}" "$@" >/tmp/dnf.log 2>&1; then
     echo "no exact-version match for: $*  (retrying, allowing non-critical drift)"
-    grep -E 'Problem|requires' /tmp/dnf.log | head -8 | sed 's/^/  /'
+    { grep -E 'Problem|requires' /tmp/dnf.log || true; } | sed -n '1,8s/^/  /p'   # no head: SIGPIPE + pipefail
     dnf5 -q versionlock clear >/dev/null
     "${DNF[@]}" "$@" || { echo "dnf failed:"; exit 1; }
   fi

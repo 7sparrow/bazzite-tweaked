@@ -22,7 +22,6 @@ libdrm-devel
 wayland-devel
 wayland-protocols-devel
 libxkbcommon-devel
-mesa-libEGL-devel
 # --- debugging ---
 strace
 perf

@@ -9,7 +9,12 @@ Bazzite (stable + testing) with:
   for the image's kernel and loaded from the initramfs by `/usr/libexec/kwin-direct-scanout/load.sh`.
   `kwin-scanout-switch stock|kwin` picks stock amdgpu (gamescope colour path) or ours for the next boot.
 - `KWIN_DRM_USE_COLOR_PIPELINE=1` (`/usr/lib/environment.d/`).
-- **mpv**: the base's mpv package rebuilt with `patches/mpv/<version>/` (`--bypass-kde-scaling`, mpv #18857).
+- **mpv**: the latest mpv **release from GitHub** (mpv-player/mpv) with `patches/mpv/<version>/`
+  (`--bypass-kde-scaling`, mpv #18857), packaged with Fedora's spec (`scripts/source-mpv.sh`): Fedora's own
+  patches are kept only while they apply; if the release needs a newer libplacebo than Bazzite has, that
+  libplacebo release is linked into mpv statically (the system libplacebo is untouched). If the exact ffmpeg
+  -devel for Bazzite's ffmpeg is gone from fedora-multimedia, the same major.minor headers are used and mpv
+  links against Bazzite's own ffmpeg libraries. If the fix is upstream, the GitHub release is built unpatched.
 - **Piper**: the Flathub Piper stays untouched; `bazzite-tweaked-piper.{path,service}` copies its python
   package to `/var/lib/bazzite-tweaked/piper/<commit>/`, applies `patches/piper/<version>/` and points Piper
   at it with a system flatpak override. Re-runs on every Piper update; if no patch set applies, the
