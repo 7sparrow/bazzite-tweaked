@@ -17,7 +17,8 @@ mkdir -p "$OUT"; rm -f "$OUT"/*.rpm "$OUT"/STATUS "$OUT"/BUILT "$OUT"/STOCK "$OU
 VR=$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$N" 2>/dev/null) || \
 VR=$(dnf5 -q repoquery --latest-limit 1 --arch x86_64,noarch --qf '%{version}-%{release}\n' "$N" | tail -1)
 V=${VR%-*}; R=${VR##*-}
-echo "== $N $VR"
+if [ -f "$REPO/scripts/source-$N.sh" ]; then echo "== $N: Fedora's $VR source RPM, used for its spec (scripts/source-$N.sh picks the source)"
+else echo "== $N $VR"; fi
 source "$REPO/scripts/builder-lib.sh"
 dnf_exact install rpm-build dnf5-plugins patch
 T=$(mktemp -d /var/tmp/rpmbuild.XXXXXX)
