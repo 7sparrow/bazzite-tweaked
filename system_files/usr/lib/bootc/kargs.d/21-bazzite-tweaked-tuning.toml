@@ -1,0 +1,7 @@
+# bazzite-tweaked: this PC's kernel arguments (were local rpm-ostree kargs)
+#  amdgpu.ppfeaturemask=0xfff7ffff  driver default + overdrive bit (0x4000): OC/undervolt/power limit (LACT, CoreCtrl)
+#  amdgpu.mcbp=1                    mid-command-buffer preemption: compositor stays responsive under heavy GPU load
+#  bluetooth.disable_ertm=1         no L2CAP ERTM: Xbox-style Bluetooth controllers pair/stay connected
+#  clearcpuid=514                   hide the UMIP CPU feature (game/Wine compatibility workaround)
+kargs = ["amdgpu.ppfeaturemask=0xfff7ffff", "amdgpu.mcbp=1", "bluetooth.disable_ertm=1", "clearcpuid=514"]
+match-architectures = ["x86_64"]

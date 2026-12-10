@@ -112,6 +112,10 @@ mkdir -p "$S/patches"; cp -r /ctx/patches/piper "$S/patches/"
 systemctl enable bazzite-tweaked-piper.path bazzite-tweaked-piper.service
 ok "Piper patches" "patch sets $(ls /ctx/patches/piper | tr '\n' ' ')shipped; applied on the PC on each Piper update (check: systemctl status bazzite-tweaked-piper)"
 
+step "Kernel arguments (kargs.d)"
+ka=$(cat /usr/lib/bootc/kargs.d/2?-bazzite-tweaked-*.toml | sed -n 's/^kargs = \[\(.*\)\]/\1/p' | tr -d '"' | tr ',' ' ' | xargs)
+ok "Kernel arguments" "$ka"
+
 step "Build notifications (KDE, per user)"
 systemctl --global enable bazzite-tweaked-notify.timer
 ok "Build notifications" "bazzite-tweaked-notify.timer: after login + hourly, for the tag you run (stable/testing); bazzite-tweaked-status in a terminal"
