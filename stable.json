@@ -1,0 +1,85 @@
+{
+ "tag": "stable",
+ "run_id": "48582804390",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48582804390",
+ "time": "2026-12-10 15:50 UTC",
+ "result": "cancelled",
+ "pushed": false,
+ "image": "",
+ "failed_steps": [],
+ "base": {
+  "version": "45.20261207",
+  "digest": "sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f"
+ },
+ "versions": {
+  "kwin": "6.8.4-1.fc45",
+  "mpv": "0.41.0-10.fc45",
+  "kernel": "7.3.6-ogc4.1.fc45.x86_64",
+  "low_latency_layer": "",
+  "lsfg_vk": ""
+ },
+ "kwin": {
+  "built": "",
+  "stock": "",
+  "patches": [
+   {
+    "patch": "01-bug521803-skip-shaper-lut",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "02-mr10567-plane-encode",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "03-clamp-after-encode",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   }
+  ]
+ },
+ "mpv": {
+  "built": "",
+  "stock": "",
+  "patches": []
+ },
+ "low_latency_layer": {
+  "built": "",
+  "warn": ""
+ },
+ "lsfg_vk": {
+  "built": ""
+ },
+ "warnings": [],
+ "upstream": {
+  "kwin": {
+   "01-bug521803-skip-shaper-lut": {
+    "ref": "bug:521803",
+    "included": false,
+    "state": "unknown",
+    "detail": ""
+   },
+   "02-mr10567-plane-encode": {
+    "ref": "mr:10567",
+    "included": false,
+    "state": "opened",
+    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
+   },
+   "03-clamp-after-encode": {
+    "ref": "none",
+    "included": false,
+    "state": "unknown",
+    "detail": "our own patch, no upstream counterpart"
+   }
+  },
+  "mpv": {
+   "bypass-kde-scaling": {
+    "ref": "gh:mpv-player/mpv#18917",
+    "included": false,
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
+   }
+  }
+ }
+}
