@@ -1,8 +1,8 @@
 {
  "tag": "stable",
- "run_id": "48607831133",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48607831133",
- "time": "2026-12-10 18:29 UTC",
+ "run_id": "48617261121",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48617261121",
+ "time": "2026-12-10 19:02 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261207",
@@ -42,9 +42,15 @@
   ]
  },
  "mpv": {
-  "built": "",
+  "built": "mpv 0.42.0-1 + 1 patch(es) from set 0.42.0",
   "stock": "",
-  "patches": []
+  "patches": [
+   {
+    "patch": "bypass-kde-scaling",
+    "status": "applied",
+    "detail": "applies to mpv 0.42.0"
+   }
+  ]
  },
  "xpad": {
   "built": "xpad 574ae4e + G7 changes (g7-4)",
@@ -67,16 +73,14 @@
  "lsfg_vk": {
   "built": "lsfg-vk-2.0.0.r19.gbdcea47 (sha256 172818c78135)"
  },
- "warnings": [
-  "mpv: patched build failed: stock mpv-0.41.0-10.fc45.x86_64 installed"
- ],
+ "warnings": [],
  "upstream": {
   "kwin": {
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "CONFIRMED",
+    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
