@@ -25,9 +25,8 @@ image stays); an mpv failure ships stock mpv with a warning in the run summary.
 
 Adding a patch for a new version: put it in `patches/<pkg>/<new version>/`.
 
-## Using it (private repo)
-1. Token for pulling: a classic PAT with `read:packages`, stored for rpm-ostree:
-   `/etc/ostree/auth.json` = `{"auths":{"ghcr.io":{"auth":"<base64 user:token>"}}}` (mode 600).
+## Using it
+1. The repo and image are public: no token needed.
 2. Before rebasing, remove the local versions of what the image now provides:
    `sudo ~/kwin-direct-scanout/uninstall.sh` (local amdgpu service + initramfs args),
    `rm ~/.config/environment.d/70-kwin-color-pipeline.conf`,
