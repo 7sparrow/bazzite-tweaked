@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
-      contents: read
+      contents: write          # publishes status/<tag>.json on the 'status' branch (read by the PC notifier)
       packages: write
     strategy:
       fail-fast: false
@@ -83,35 +83,44 @@ jobs:
             echo "mpv=$(podman run --rm $base dnf5 -q repoquery --latest-limit 1 --arch x86_64 --qf '%{version}-%{release}\n' mpv | tail -1)"
           } | tee -a "$GITHUB_OUTPUT"
 
-      # --- KWin (required) ---
+      - name: Upstream status of our patches
+        run: |
+          mkdir -p out
+          python3 scripts/upstream-status.py kwin "${{ steps.base.outputs.kwin }}" patches/kwin out/upstream-kwin.json || true
+          mpvver="${{ steps.base.outputs.mpv }}"; python3 scripts/upstream-status.py mpv "${mpvver%-*}" patches/mpv out/upstream-mpv.json || true
+
+      # --- KWin (required; a patch conflict fails the build unless upstream has the fix) ---
       - uses: actions/cache@v4
         id: kwin
         with:
           path: out/kwin
-          key: kwin-${{ steps.base.outputs.kwin }}-qt${{ steps.base.outputs.qt }}-${{ hashFiles('patches/kwin/**', 'scripts/build-rpm.sh') }}
+          key: kwin-${{ steps.base.outputs.kwin }}-qt${{ steps.base.outputs.qt }}-${{ hashFiles('patches/kwin/**', 'scripts/build-rpm.sh', 'scripts/builder-lib.sh') }}
       - name: Build KWin
+        id: kwinbuild
         if: steps.kwin.outputs.cache-hit != 'true'
-        run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh kwin /src/out/kwin
+        run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh kwin /src/out/kwin fail /src/out/upstream-kwin.json
 
       # --- mpv (optional: stock mpv if the patch stops applying) ---
       - uses: actions/cache@v4
         id: mpv
         with:
           path: out/mpv
-          key: mpv-${{ steps.base.outputs.mpv }}-${{ hashFiles('patches/mpv/**', 'scripts/build-rpm.sh') }}
+          key: mpv-${{ steps.base.outputs.mpv }}-${{ hashFiles('patches/mpv/**', 'scripts/build-rpm.sh', 'scripts/builder-lib.sh') }}
       - name: Build mpv
+        id: mpvbuild
         if: steps.mpv.outputs.cache-hit != 'true'
         run: |
-          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh mpv /src/out/mpv \
-            || { echo "::warning::patched mpv failed to build for ${{ steps.base.outputs.mpv }}: image gets stock mpv"; rm -rf out/mpv; mkdir -p out/mpv; }
+          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh mpv /src/out/mpv skip /src/out/upstream-mpv.json \
+            || { echo "::warning::patched mpv failed to build for ${{ steps.base.outputs.mpv }}: image gets stock mpv"; rm -f out/mpv/*.rpm out/mpv/BUILT; }
 
       # --- amdgpu (required) ---
       - uses: actions/cache@v4
         id: amdgpu
         with:
           path: out/amdgpu
-          key: amdgpu-${{ steps.base.outputs.kver }}-${{ hashFiles('scripts/build-amdgpu*.sh') }}
+          key: amdgpu-${{ steps.base.outputs.kver }}-${{ hashFiles('scripts/build-amdgpu*.sh', 'scripts/builder-lib.sh') }}
       - name: Build amdgpu
+        id: amdgpubuild
         if: steps.amdgpu.outputs.cache-hit != 'true'
         run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-amdgpu-in-base.sh /src/out/amdgpu
 
@@ -123,7 +132,7 @@ jobs:
         id: llayer
         with:
           path: out/llayer
-          key: llayer-${{ steps.llrev.outputs.sha }}-${{ steps.base.outputs.version }}-${{ hashFiles('patches/low_latency_layer/**', 'scripts/build-low-latency-layer.sh') }}
+          key: llayer-${{ steps.llrev.outputs.sha }}-${{ steps.base.outputs.version }}-${{ hashFiles('patches/low_latency_layer/**', 'scripts/build-low-latency-layer.sh', 'scripts/builder-lib.sh') }}
       - name: Build low_latency_layer
         if: steps.llayer.outputs.cache-hit != 'true'
         run: |
@@ -145,6 +154,7 @@ jobs:
           scripts/fetch-lsfg-vk.sh out/lsfg "${{ steps.lsfgrev.outputs.file }}" || { echo "::warning::lsfg-vk download failed: not in this image"; rm -rf out/lsfg; }
 
       - name: Build image
+        id: image
         run: |
           mkdir -p out/mpv
           sudo chown -R "$(id -u):$(id -g)" out 2>/dev/null || true
@@ -155,9 +165,11 @@ jobs:
             --label org.opencontainers.image.title=bazzite-tweaked \
             -t localhost/bazzite-tweaked:${{ matrix.tag }} .
           podman run --rm localhost/bazzite-tweaked:${{ matrix.tag }} cat /usr/share/bazzite-tweaked/build-report.md > report.md
-          podman run --rm localhost/bazzite-tweaked:${{ matrix.tag }} cat /usr/share/bazzite-tweaked/build-warnings | while read -r l; do echo "::warning::$l"; done
+          podman run --rm localhost/bazzite-tweaked:${{ matrix.tag }} cat /usr/share/bazzite-tweaked/build-warnings > warnings.txt
+          while read -r l; do echo "::warning::$l"; done < warnings.txt
 
       - name: Push
+        id: push
         run: |
           image=${IMAGE,,}
           podman login ghcr.io -u "${{ github.actor }}" -p "${{ secrets.GITHUB_TOKEN }}"
@@ -187,3 +199,38 @@ jobs:
             echo
             if [ -s report.md ]; then cat report.md; else echo "No image recap: the build stopped before the image was finished. Look for the red step above."; fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish status for the PC notifier
+        if: always()
+        env:
+          TAG: ${{ matrix.tag }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          JOB_STATUS: ${{ job.status }}
+          BASE_VERSION: ${{ steps.base.outputs.version }}
+          DIGEST: ${{ steps.base.outputs.digest }}
+          KWIN: ${{ steps.base.outputs.kwin }}
+          MPV: ${{ steps.base.outputs.mpv }}
+          KVER: ${{ steps.base.outputs.kver }}
+          LLSHA: ${{ steps.llrev.outputs.sha }}
+          LSFG: ${{ steps.lsfgrev.outputs.file }}
+          OUTCOME_PULL_BASE: ${{ steps.base.outcome }}
+          OUTCOME_KWIN_BUILD: ${{ steps.kwinbuild.outcome }}
+          OUTCOME_MPV_BUILD: ${{ steps.mpvbuild.outcome }}
+          OUTCOME_AMDGPU_BUILD: ${{ steps.amdgpubuild.outcome }}
+          OUTCOME_IMAGE_BUILD: ${{ steps.image.outcome }}
+          OUTCOME_PUSH: ${{ steps.push.outcome }}
+        run: |
+          python3 scripts/make-status.py "/tmp/$TAG.json" > /dev/null
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          W=/tmp/status-branch; rm -rf $W
+          if git fetch -q origin status 2>/dev/null; then git worktree add -q $W FETCH_HEAD; else git worktree add -q --detach $W && git -C $W checkout -q --orphan status && git -C $W rm -rqf . ; fi
+          for i in 1 2 3; do
+            cp "/tmp/$TAG.json" "$W/$TAG.json"
+            git -C $W add "$TAG.json"
+            git -C $W commit -qm "status $TAG: $JOB_STATUS (run $RUN_ID)" || break
+            git -C $W push -q origin HEAD:status && break
+            git -C $W fetch -q origin status && git -C $W reset -q --hard FETCH_HEAD
+          done
+

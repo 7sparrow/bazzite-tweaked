@@ -1,0 +1,57 @@
+bazzite-tweaked: clamp after the inverse transfer function so a lone inverse TF can use amdgpu's fixed Gamma 2.2 Inverse curve (op 233) instead of a uniform LUT. Switch: KWIN_HDRTEST_PLANE_ENCODE=lut|0.
+
+diff --git a/src/core/colorpipeline.cpp b/src/core/colorpipeline.cpp
+index 5a833e1..beb48ab 100644
+--- a/src/core/colorpipeline.cpp
++++ b/src/core/colorpipeline.cpp
+@@ -23,6 +23,14 @@ ValueRange ValueRange::operator*(double mult) const
+ }
+ 
+ static bool s_disableTonemapping = qEnvironmentVariableIntValue("KWIN_DISABLE_TONEMAPPING") == 1;
++// hdrtest: KWIN_HDRTEST_PLANE_ENCODE=curve (the default) clamps after the inverse transfer function
++// instead of before it. The result is the same (the transfer functions are monotonic), but a lone
++// inverse transfer function can go on a fixed-function hardware curve (amdgpu op "Gamma 2.2 Inverse"),
++// whereas clamp + curve forces a uniform 1D LUT that crushes shadows. =1 / =lut keeps the stock order.
++static const bool s_clampAfterEncode = [] {
++    const QByteArray value = qgetenv("KWIN_HDRTEST_PLANE_ENCODE");
++    return value.isEmpty() || value == "curve";
++}();
+ 
+ static ValueRange getValueRange(std::initializer_list<QVector3D> &&vectors)
+ {
+@@ -101,6 +109,7 @@ ColorPipeline ColorPipeline::create(const std::shared_ptr<ColorDescription> &fro
+     // the gamut though, only the luminance of white is relevant
+     const double maxWhiteLuminance = std::max({white.x(), white.y(), white.z()});
+     constexpr double eta = 1.001;
++    std::optional<ValueRange> clampRange;
+     if (!s_disableTonemapping && maxWhiteLuminance > maxOutputLuminance * eta && intent == RenderingIntent::Perceptual) {
+         ret.addTonemapper(to->containerColorimetry(), to->referenceLuminance(), maxWhiteLuminance, maxOutputLuminance);
+         // if values outside of [0; 1] are possible, we must clamp
+@@ -108,13 +117,24 @@ ColorPipeline ColorPipeline::create(const std::shared_ptr<ColorDescription> &fro
+                || from->range() == EncodingRange::Limited
+                || maxLum < from->transferFunction().maxLuminance
+                || matrixOutputRange.max > maxOutputLuminance * eta) {
+-        ret.addClamp(ValueRange{
++        clampRange = ValueRange{
+             .min = std::max(matrixOutputRange.min, to->minLuminance()),
+             .max = std::min(matrixOutputRange.max, maxOutputLuminance),
+-        });
++        };
+     }
+ 
+-    ret.addInverseTransferFunction(to->transferFunction(), to->transferFunction().type == TransferFunction::linear ? ColorspaceType::LinearRGB : ColorspaceType::NonLinearRGB);
++    const TransferFunction &toTf = to->transferFunction();
++    const bool clampAfter = clampRange && s_clampAfterEncode && toTf.type != TransferFunction::linear;
++    if (clampRange && !clampAfter) {
++        ret.addClamp(*clampRange);
++    }
++    ret.addInverseTransferFunction(toTf, toTf.type == TransferFunction::linear ? ColorspaceType::LinearRGB : ColorspaceType::NonLinearRGB);
++    if (clampAfter) {
++        ret.addClamp(ValueRange{
++            .min = toTf.whiteNitsToEncoded(clampRange->min),
++            .max = toTf.whiteNitsToEncoded(clampRange->max),
++        });
++    }
+     return ret;
+ }
+ 

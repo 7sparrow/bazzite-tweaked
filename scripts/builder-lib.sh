@@ -15,7 +15,7 @@ BASE_SNAPSHOT=$(mktemp)
 q() { rpm -qa --qf '%{NAME}.%{ARCH} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' | grep -v '^gpg-pubkey' | sort; }
 q > "$BASE_SNAPSHOT"
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | grep -v '^gpg-pubkey' \
-  | xargs dnf5 -q versionlock add >/dev/null || echo "versionlock unavailable: exact matching off, CRITICAL guard still on"
+  | xargs dnf5 -q versionlock add >/dev/null 2>&1 || echo "versionlock unavailable: exact matching off, CRITICAL guard still on"
 
 check_base() {
   local now changed crit

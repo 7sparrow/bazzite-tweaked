@@ -25,6 +25,17 @@ Bazzite (stable + testing) with:
 Every run page shows a recap per tag: what was applied, skipped or warned, versions, and which pieces were
 rebuilt or reused. The same recap is in the image: `cat /usr/share/bazzite-tweaked/build-report.md`.
 
+## Notifications and status
+Every build (stable and testing alike) publishes `status/<tag>.json` on the `status` branch. On the PC,
+`bazzite-tweaked-notify.timer` (user, after login + hourly) shows a KDE notification for each new build of
+the tag you run: new image or failure, what changed (KWin/mpv/kernel/...), patches that are upstream now
+(dropped automatically) or conflict. `bazzite-tweaked-status` prints both tags plus the booted recap.
+
+Patches are judged one by one (`scripts/build-rpm.sh`): applied / already upstream (not applied) /
+conflict. Upstream links in `patches/<pkg>/UPSTREAM` (`scripts/upstream-status.py` checks KDE GitLab,
+bugs.kde.org, GitHub). KWin conflict without an upstream fix = build fails (current image stays);
+mpv conflict = stock mpv. When every KWin patch is upstream, stock KWin is used.
+
 ## How builds happen
 `.github/workflows/build.yml` checks `ghcr.io/ublue-os/bazzite:{stable,testing}` every 4 h and rebuilds a
 tag when its digest changed (also on push and by hand). KWin/mpv/amdgpu are built **inside the base image**

@@ -1,0 +1,5 @@
+# patch name (without .patch)   upstream reference it corresponds to
+# mr:<n> = KWin merge request on invent.kde.org, bug:<n> = bugs.kde.org
+01-bug521803-skip-shaper-lut    bug:521803
+02-mr10567-plane-encode         mr:10567
+03-clamp-after-encode           none

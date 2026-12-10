@@ -1,0 +1,4 @@
+#!/bin/sh
+# Show the latest bazzite-tweaked build results (stable + testing) and the recap of the booted image.
+/usr/libexec/bazzite-tweaked/notify --print
+echo; echo "== booted image recap (/usr/share/bazzite-tweaked/build-report.md)"; cat /usr/share/bazzite-tweaked/build-report.md 2>/dev/null

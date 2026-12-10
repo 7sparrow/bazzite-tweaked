@@ -27,18 +27,44 @@ install_built() { # dir mode
   dnf5 -y install "${pk[@]}"
 }
 
+patch_rows() { # out dir, label: one recap row per patch from STATUS
+  [ -f "$1/STATUS" ] || return 0
+  while IFS='|' read -r b st d; do
+    case $st in
+      applied)  row "$2 patch $b" "✅ applied" "$d" ;;
+      upstream) row "$2 patch $b" "🎉 upstream — not applied" "$d"; echo "$2 patch $b: $d" >> "$WARNS" ;;
+      conflict) row "$2 patch $b" "❌ conflict" "$d"; echo "$2 patch $b: $d" >> "$WARNS" ;;
+    esac
+  done < "$1/STATUS"
+}
+
 step "KWin with HDR scanout patches"
-install_built "$OUT/kwin" installed
-rpm -q kwin | grep -q tweaked || { echo "patched KWin not installed"; exit 1; }
-ok "KWin HDR scanout patches" "$(rpm -q kwin) — $(built "$OUT/kwin")"
+if [ -f "$OUT/kwin/STOCK" ]; then
+  row "KWin" "🎉 stock (no patches needed)" "$(cat "$OUT/kwin/STOCK") — $(rpm -q kwin)"
+else
+  install_built "$OUT/kwin" installed
+  rpm -q kwin | grep -q tweaked || { echo "patched KWin not installed"; exit 1; }
+  ok "KWin" "$(rpm -q kwin) — $(built "$OUT/kwin")"
+fi
+patch_rows "$OUT/kwin" KWin
+if grep -qx 'KWIN_DRM_USE_COLOR_PIPELINE=1' /usr/lib/environment.d/70-kwin-color-pipeline.conf; then
+  ok "KWin colour pipeline" "KWIN_DRM_USE_COLOR_PIPELINE=1 for every login (/usr/lib/environment.d)"
+else
+  echo "colour pipeline env file missing"; exit 1
+fi
 
 step "mpv with bypass-kde-scaling"
-if compgen -G "$OUT/mpv/*.rpm" >/dev/null && install_built "$OUT/mpv" all; then
-  ok "mpv bypass-kde-scaling" "$(rpm -q mpv) — $(built "$OUT/mpv")"
+if [ -f "$OUT/mpv/BUILT" ] && install_built "$OUT/mpv" all; then
+  ok "mpv" "$(rpm -q mpv) — $(built "$OUT/mpv")"
+elif [ -f "$OUT/mpv/STOCK" ]; then
+  dnf5 -y install mpv
+  if grep -q "already upstream" "$OUT/mpv/STOCK"; then row "mpv" "🎉 stock (no patches needed)" "$(cat "$OUT/mpv/STOCK")"
+  else skip "mpv" "$(cat "$OUT/mpv/STOCK"): stock $(rpm -q mpv) installed"; fi
 else
   dnf5 -y install mpv
-  skip "mpv bypass-kde-scaling" "patch did not apply/build failed: stock $(rpm -q mpv) installed"
+  skip "mpv" "patched build failed: stock $(rpm -q mpv) installed"
 fi
+patch_rows "$OUT/mpv" mpv
 
 step "amdgpu with generic COLOR_PIPELINE for $KVER"
 M=$OUT/amdgpu/$KVER
@@ -85,6 +111,10 @@ step "Piper patch (applied on the PC to the Flathub Piper, see piper-patch)"
 mkdir -p "$S/patches"; cp -r /ctx/patches/piper "$S/patches/"
 systemctl enable bazzite-tweaked-piper.path bazzite-tweaked-piper.service
 ok "Piper patches" "patch sets $(ls /ctx/patches/piper | tr '\n' ' ')shipped; applied on the PC on each Piper update (check: systemctl status bazzite-tweaked-piper)"
+
+step "Build notifications (KDE, per user)"
+systemctl --global enable bazzite-tweaked-notify.timer
+ok "Build notifications" "bazzite-tweaked-notify.timer: after login + hourly, for the tag you run (stable/testing); bazzite-tweaked-status in a terminal"
 
 step "initramfs for $KVER"
 dracut --no-hostonly --kver "$KVER" --reproducible --zstd -v --add ostree \

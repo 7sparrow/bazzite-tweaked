@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for new bazzite-tweaked builds after login and hourly
+
+[Timer]
+OnStartupSec=3min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,205 @@
+#!/usr/bin/python3 -I
+"""Desktop notification about the latest bazzite-tweaked build of the tag this PC follows.
+Reads status/<tag>.json from the repo's 'status' branch (published by every CI build, stable and
+testing alike), compares it with the last one seen (~/.local/state/bazzite-tweaked/) and, if a new
+build happened, shows a Plasma notification: new image or failure, what changed, patches now upstream
+or conflicting.
+  notify            check + notify (bazzite-tweaked-notify.timer runs this after login and hourly)
+  notify --print    print the current status of stable and testing in the terminal
+  notify --again    notify even if this build was already shown
+Tag: the one of the booted bazzite-tweaked image (stable or testing), else 'stable'
+(override: put the tag in ~/.config/bazzite-tweaked/tag)."""
+import json, os, subprocess, sys, urllib.request
+
+try:
+    REPO = open("/usr/share/bazzite-tweaked/repo").read().strip()
+except OSError:
+    REPO = os.environ.get("BT_REPO", "7sparrow/bazzite-tweaked")
+URL = os.environ.get("BT_STATUS_URL", f"https://raw.githubusercontent.com/{REPO}/status/{{tag}}.json")
+STATE = os.path.expanduser("~/.local/state/bazzite-tweaked")
+ICON = {"applied": "✅", "upstream": "🎉", "conflict": "❌"}
+
+
+def booted_tag():
+    try:
+        with open(os.path.expanduser("~/.config/bazzite-tweaked/tag")) as f:
+            return f.read().strip()
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["rpm-ostree", "status", "--json", "--booted"],
+                             capture_output=True, text=True, timeout=30).stdout
+        ref = json.loads(out)["deployments"][0].get("container-image-reference", "")
+        if "bazzite-tweaked" in ref:
+            return ref.rsplit(":", 1)[-1]
+    except Exception:
+        pass
+    return "stable"
+
+
+def fetch(tag):
+    req = urllib.request.Request(URL.format(tag=tag),
+                                 headers={"User-Agent": "bazzite-tweaked-notify", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def patch_lines(st, prev, html):
+    out = []
+    for pkg, label in (("kwin", "KWin"), ("mpv", "mpv")):
+        old = {p["patch"]: p["status"] for p in (prev or {}).get(pkg, {}).get("patches", [])}
+        for p in st.get(pkg, {}).get("patches", []):
+            changed = prev is not None and old.get(p["patch"]) not in (None, p["status"])
+            if p["status"] == "applied" and not changed:
+                continue
+            name = f"{label} {p['patch']}"
+            if html:
+                name = f"<b>{name}</b>"
+            note = f" (was {old[p['patch']]})" if changed else ""
+            out.append(f"{ICON.get(p['status'], '•')} {name}: {p['status']}{note} — {p['detail']}")
+    return out
+
+
+def summary(st, prev, html=True):
+    v, pv = st.get("versions", {}), (prev or {}).get("versions", {})
+    lines = [f"Bazzite {st.get('base', {}).get('version')} · KWin {v.get('kwin')} · "
+             f"mpv {v.get('mpv')} · kernel {v.get('kernel')}"]
+    if prev:
+        ch = [f"{k} {pv.get(k)} → {v.get(k)}"
+              for k in ("kwin", "mpv", "kernel", "lsfg_vk", "low_latency_layer")
+              if pv.get(k) and v.get(k) and pv.get(k) != v.get(k)]
+        if ch:
+            lines.append("Changed: " + "; ".join(ch))
+    for pkg, label in (("kwin", "KWin"), ("mpv", "mpv")):
+        stock = st.get(pkg, {}).get("stock")
+        if stock and "already upstream" in stock:
+            lines.append(f"🎉 {label}: all our patches are upstream now — stock {label} is used")
+        elif stock:
+            lines.append(f"⏭️ {label}: {stock} — stock {label} is used")
+    lines += patch_lines(st, prev, html)
+    if st.get("result") != "success":
+        lines.append("Failed at: " + (", ".join(st.get("failed_steps") or []) or str(st.get("result"))))
+    other = [w for w in st.get("warnings", []) if not w.startswith(("KWin patch", "mpv patch"))]
+    lines += ["⚠️ " + w for w in other[:4]]
+    if st.get("result") == "success" and len(lines) == 1:
+        lines.append("All patches applied, nothing needs attention.")
+    return lines
+
+
+def short(v):
+    """6.9.0-1.fc45 -> 6.9.0 ; 7.3.7-ogc1.1.fc45.x86_64 -> 7.3.7-ogc1 ; lsfg-vk-2.0.0.r20.g1.tar.xz -> 2.0.0.r20"""
+    import re
+    v = str(v or "?")
+    v = re.sub(r"\.tar\.xz$|\.g[0-9a-f]{7}", "", v.replace("lsfg-vk-", ""))
+    m = re.match(r"^(\d[\w.]*?)-(ogc\d+)", v)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    return re.sub(r"-[^-]*\.fc\d+.*$", "", v)
+
+
+def label(st, pkg, patch):
+    """human name of a patch from its upstream reference: MR !10567, bug 521803, PR #18917"""
+    ref = st.get("upstream", {}).get(pkg, {}).get(patch, {}).get("ref", "")
+    if ref.startswith("mr:"):
+        return f"MR !{ref[3:]}"
+    if ref.startswith("bug:"):
+        return f"bug {ref[4:]} fix"
+    if ref.startswith("gh:"):
+        return f"PR #{ref.split('#')[-1]}"
+    return patch.split("-", 1)[-1] if patch[:2].isdigit() else patch
+
+
+NAMES = {"kwin": "KWin", "mpv": "mpv", "kernel": "kernel", "lsfg_vk": "lsfg-vk", "low_latency_layer": "low-latency layer"}
+
+
+def compact(st, prev):
+    """short notification body: what changed, then one line per thing that needs a look"""
+    v, pv = st.get("versions", {}), (prev or {}).get("versions", {})
+    lines = []
+    ch = [f"{NAMES[k]} {short(pv[k])} → <b>{short(v[k])}</b>" for k in NAMES
+          if pv.get(k) and v.get(k) and short(pv[k]) != short(v[k])]
+    lines.append(" · ".join(ch) if ch else f"Bazzite {st.get('base', {}).get('version')} · KWin {short(v.get('kwin'))}")
+    if st.get("result") == "failure":
+        lines.append("❌ Stopped at <b>" + (", ".join(s.replace("_", " ") for s in st.get("failed_steps") or []) or "?")
+                     + "</b> — you stay on your current image")
+    for pkg in ("kwin", "mpv"):
+        name = NAMES[pkg]
+        stock = st.get(pkg, {}).get("stock", "")
+        if stock and "already upstream" in stock:
+            lines.append(f"🎉 {name}: all our fixes are upstream — using stock {name}")
+        old = {p["patch"]: p["status"] for p in (prev or {}).get(pkg, {}).get("patches", [])}
+        for p in st.get(pkg, {}).get("patches", []):
+            lb, was = label(st, pkg, p["patch"]), old.get(p["patch"])
+            if p["status"] == "upstream" and not (stock and "already upstream" in stock):
+                lines.append(f"🎉 {name} {lb} is upstream now — our patch dropped")
+            elif p["status"] == "conflict":
+                lines.append(f"❌ {name} {lb} needs re-porting for {short(v.get(pkg))}"
+                             + (" — stock {} used".format(name) if pkg == "mpv" else ""))
+            elif p["status"] == "applied" and was and was != "applied":
+                lines.append(f"✅ {name} {lb} applies again")
+    other = [w for w in st.get("warnings", []) if not w.startswith(("KWin patch", "mpv patch"))]
+    if other:
+        lines.append(f"⚠️ {len(other)} other warning{'s' if len(other) > 1 else ''} — see build")
+    if len(lines) == 1 and st.get("result") == "success":
+        lines.append("✅ All patches applied")
+    return lines
+
+
+def title(st):
+    t = str(st.get("tag", "")).capitalize()
+    if st.get("result") == "success" and st.get("pushed"):
+        return f"{t} · new image ready"
+    if st.get("result") == "failure":
+        return f"{t} · build failed"
+    return f"{t} · build {st.get('result')}"
+
+
+def main():
+    if "--print" in sys.argv:
+        for tag in ("stable", "testing"):
+            try:
+                st = fetch(tag)
+            except Exception as e:
+                print(f"\n== {tag}: no status yet ({e})")
+                continue
+            print(f"\n== {title(st)}\n   {st.get('time')}  {st.get('run_url')}")
+            for line in summary(st, None, html=False):
+                print("   " + line)
+        return
+    tag = booted_tag()
+    try:
+        st = fetch(tag)
+    except Exception as e:
+        print(f"no status for {tag}: {e}")
+        return
+    os.makedirs(STATE, exist_ok=True)
+    sf = os.path.join(STATE, f"{tag}.json")
+    prev = None
+    try:
+        with open(sf) as f:
+            prev = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if prev and prev.get("run_id") == st.get("run_id") and "--again" not in sys.argv:
+        print("no new build")
+        return
+    with open(sf, "w") as f:
+        json.dump(st, f)
+    if st.get("result") == "cancelled":
+        return
+    bad = st.get("result") != "success" or any(
+        p["status"] == "conflict" for k in ("kwin", "mpv") for p in st.get(k, {}).get("patches", []))
+    body = "\n".join(compact(st, prev if prev and prev.get("run_id") != st.get("run_id") else None))
+    print(title(st))
+    print(body)
+    cmd = ["notify-send", "-a", "bazzite-tweaked", "-i", "dialog-warning" if bad else "system-software-update",
+           "-u", "critical" if bad else "normal", "-A", "open=Details", title(st), body]
+    try:
+        r = subprocess.run(["timeout", "900"] + cmd, capture_output=True, text=True)
+        if r.stdout.strip() == "open" and st.get("run_url"):
+            subprocess.Popen(["xdg-open", st["run_url"]])
+    except Exception as e:
+        print(f"notify failed: {e}")
+
+
+main()
