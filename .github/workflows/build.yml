@@ -1,9 +1,9 @@
 name: build
-# Rebuilds when Bazzite stable/testing publishes a new image (checked every 4 h), on push, or by hand.
+# Rebuilds when Bazzite stable/testing publishes a new image (checked every 30 min), on push, or by hand.
 # Every build re-applies our patches to the base's own KWin/mpv and rebuilds amdgpu for its kernel.
 on:
   schedule:
-    - cron: "23 */4 * * *"
+    - cron: "11,41 * * * *"
   push:
     branches: [main]
     paths-ignore: ["**.md"]

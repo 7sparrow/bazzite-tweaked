@@ -164,7 +164,7 @@ ok "Kernel arguments" "$ka"
 
 step "Build notifications (KDE, per user)"
 systemctl --global enable bazzite-tweaked-notify.timer
-ok "Build notifications" "bazzite-tweaked-notify.timer: after login + hourly, for the tag you run (stable/testing); bazzite-tweaked-status in a terminal"
+ok "Build notifications" "bazzite-tweaked-notify.timer: after login + every 30 min, for the tag you run; new images are staged automatically (Restart now button); bazzite-tweaked-status in a terminal"
 
 step "initramfs for $KVER"
 dracut --no-hostonly --kver "$KVER" --reproducible --zstd -v --add ostree \

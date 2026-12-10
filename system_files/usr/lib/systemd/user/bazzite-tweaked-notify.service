@@ -5,4 +5,4 @@ After=graphical-session.target network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/bazzite-tweaked/notify
-TimeoutStartSec=20min
+TimeoutStartSec=2h

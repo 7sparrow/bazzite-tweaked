@@ -36,7 +36,8 @@ rebuilt or reused. The same recap is in the image: `cat /usr/share/bazzite-tweak
 
 ## Notifications and status
 Every build (stable and testing alike) publishes `status/<tag>.json` on the `status` branch. On the PC,
-`bazzite-tweaked-notify.timer` (user, after login + hourly) shows a KDE notification for each new build of
+`bazzite-tweaked-notify.timer` (user, after login + every 30 min) stages a new image right away
+(`rpm-ostree upgrade`; off: `echo 0 > ~/.config/bazzite-tweaked/autostage`) and shows a KDE notification for each new build of
 the tag you run: new image or failure, what changed (KWin/mpv/kernel/...), patches that are upstream now
 (dropped automatically) or conflict. `bazzite-tweaked-status` prints both tags plus the booted recap.
 
@@ -46,7 +47,7 @@ bugs.kde.org, GitHub). KWin conflict without an upstream fix = build fails (curr
 mpv conflict = stock mpv. When every KWin patch is upstream, stock KWin is used.
 
 ## How builds happen
-`.github/workflows/build.yml` checks `ghcr.io/ublue-os/bazzite:{stable,testing}` every 4 h and rebuilds a
+`.github/workflows/build.yml` checks `ghcr.io/ublue-os/bazzite:{stable,testing}` every 30 min and rebuilds a
 tag when its digest changed (also on push and by hand). KWin/mpv/amdgpu are built **inside the base image**
 (`scripts/`), cached by package version + patch hash, so most rebuilds only redo the image.
 Patch sets: exact version first, then newest first. A KWin/amdgpu failure fails the build (the previous
