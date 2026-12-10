@@ -101,7 +101,8 @@ jobs:
           python3 scripts/upstream-status.py mpv "${{ steps.base.outputs.mpv }}" patches/mpv out/upstream-mpv.json || true
 
       # --- KWin (required; a patch conflict fails the build unless upstream has the fix) ---
-      - uses: actions/cache@v4
+      - name: Cache KWin (reuse an earlier build)
+        uses: actions/cache@v4
         id: kwin
         with:
           path: out/kwin
@@ -112,7 +113,8 @@ jobs:
         run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh kwin /src/out/kwin fail /src/out/upstream-kwin.json
 
       # --- mpv (optional: stock mpv if the patch stops applying) ---
-      - uses: actions/cache@v4
+      - name: Cache mpv (reuse an earlier build)
+        uses: actions/cache@v4
         id: mpv
         with:
           path: out/mpv
@@ -131,7 +133,8 @@ jobs:
             || { echo "::warning::patched mpv failed to build for ${{ steps.base.outputs.mpv }}: image gets stock mpv"; rm -f out/mpv/*.rpm out/mpv/BUILT; }
 
       # --- amdgpu (required) ---
-      - uses: actions/cache@v4
+      - name: Cache amdgpu (reuse an earlier build)
+        uses: actions/cache@v4
         id: amdgpu
         with:
           path: out/amdgpu
@@ -145,7 +148,8 @@ jobs:
       - name: xpad upstream commit
         id: xpadrev
         run: echo "sha=$(git ls-remote https://github.com/paroj/xpad refs/heads/master | cut -f1)" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - name: Cache xpad-g7 (reuse an earlier build)
+        uses: actions/cache@v4
         id: xpad
         with:
           path: out/xpad
@@ -158,7 +162,8 @@ jobs:
             || { echo "::warning::xpad-g7 failed to build: stock xpad"; rm -rf out/xpad; }
 
       # --- kstacks widget, against the image's exact Plasma (optional) ---
-      - uses: actions/cache@v4
+      - name: Cache kstacks (reuse an earlier build)
+        uses: actions/cache@v4
         id: kstacks
         with:
           path: out/kstacks
@@ -174,7 +179,8 @@ jobs:
       - name: low_latency_layer upstream commit
         id: llrev
         run: echo "sha=$(git ls-remote https://github.com/Korthos-Software/low_latency_layer refs/heads/main | cut -f1)" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - name: Cache low_latency_layer (reuse an earlier build)
+        uses: actions/cache@v4
         id: llayer
         with:
           path: out/llayer
@@ -189,7 +195,8 @@ jobs:
       - name: lsfg-vk latest build
         id: lsfgrev
         run: echo "file=$(curl -fsSL https://builds.lsfg-vk.dev/ | grep -m1 -oE 'href="lsfg-vk-[^"]+\.tar\.xz">&gt;&gt; Latest git version' | sed -E 's/href="([^"]+)".*/\1/')" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - name: Cache lsfg-vk (reuse an earlier build)
+        uses: actions/cache@v4
         id: lsfg
         with:
           path: out/lsfg
