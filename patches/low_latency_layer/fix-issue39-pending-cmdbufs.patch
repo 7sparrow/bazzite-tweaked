@@ -1,0 +1,270 @@
+diff --git a/src/layer.cc b/src/layer.cc
+index d8ec0cf..bb91ce1 100644
+--- a/src/layer.cc
++++ b/src/layer.cc
+@@ -266,6 +266,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(
+             vk12) {
+ 
+             vk12->hostQueryReset = VK_TRUE;
++            vk12->timelineSemaphore = VK_TRUE;   // issue #39 completion tracking
+         } else if (const auto hqrf = vku::FindStructInPNextChain<
+                        VkPhysicalDeviceHostQueryResetFeatures>(
+                        const_cast<void*>(next_create_info.pNext));
+@@ -282,6 +283,26 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(
+                 });
+         }
+ 
++        // Issue #39: timeline semaphores for the completion tracking. Only
++        // outside the 1.2 features struct (which can't be mixed with this).
++        if (!vku::FindStructInPNextChain<VkPhysicalDeviceVulkan12Features>(
++                const_cast<void*>(next_create_info.pNext))) {
++            if (const auto tsf = vku::FindStructInPNextChain<
++                    VkPhysicalDeviceTimelineSemaphoreFeatures>(
++                    const_cast<void*>(next_create_info.pNext));
++                tsf) {
++                tsf->timelineSemaphore = VK_TRUE;
++            } else {
++                vku::AddToPnext(
++                    next_create_info,
++                    VkPhysicalDeviceTimelineSemaphoreFeatures{
++                        .sType =
++                            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES,
++                        .timelineSemaphore = VK_TRUE,
++                    });
++            }
++        }
++
+         return next_create_info;
+     }();
+ 
+@@ -445,6 +466,23 @@ QueueSubmit(VkQueue queue, std::uint32_t submit_count,
+             return next_submit;
+         });
+ 
++    // Issue #39: one more (empty) batch that signals our completion timeline
++    // semaphore. Its signal's first scope covers every earlier batch on this
++    // queue, so reaching this value means our command buffers left pending.
++    const VkSemaphore completion = *context->completion_semaphore;
++    const auto completion_value = context->completion_serial + 1;
++    const auto completion_tsi = VkTimelineSemaphoreSubmitInfo{
++        .sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
++        .signalSemaphoreValueCount = 1,
++        .pSignalSemaphoreValues = &completion_value,
++    };
++    next_submits.push_back(VkSubmitInfo{
++        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
++        .pNext = &completion_tsi,
++        .signalSemaphoreCount = 1,
++        .pSignalSemaphores = &completion,
++    });
++
+     if (const auto result = vtable.QueueSubmit(
+             queue, static_cast<std::uint32_t>(std::size(next_submits)),
+             std::data(next_submits), fence);
+@@ -452,11 +490,14 @@ QueueSubmit(VkQueue queue, std::uint32_t submit_count,
+ 
+         return result;
+     }
++    context->completion_serial = completion_value;
+ 
+     // We have to notify after we submit - otherwise we have a race where we
+     // wait for work that wasn't submitted.
+     for (auto&& [submit, handle] : std::views::zip(submit_span, handles)) {
+-        handle->was_submitted.store(true, std::memory_order_relaxed);
++        handle->completion_serial.store(completion_value,
++                                        std::memory_order_relaxed);
++        handle->was_submitted.store(true, std::memory_order_release);
+         context->strategy->notify_submit(submit, std::move(handle));
+     }
+ 
+@@ -512,6 +553,20 @@ QueueSubmit2Impl(VkQueue queue, std::uint32_t submit_count,
+             return next_submit;
+         });
+ 
++    // Issue #39: see QueueSubmit.
++    const auto completion_value = context->completion_serial + 1;
++    const auto completion_ssi = VkSemaphoreSubmitInfo{
++        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
++        .semaphore = *context->completion_semaphore,
++        .value = completion_value,
++        .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
++    };
++    next_submits.push_back(VkSubmitInfo2{
++        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
++        .signalSemaphoreInfoCount = 1,
++        .pSignalSemaphoreInfos = &completion_ssi,
++    });
++
+     if (const auto result = queue_submit_func(
+             queue, static_cast<std::uint32_t>(std::size(next_submits)),
+             std::data(next_submits), fence);
+@@ -519,9 +574,12 @@ QueueSubmit2Impl(VkQueue queue, std::uint32_t submit_count,
+ 
+         return result;
+     }
++    context->completion_serial = completion_value;
+ 
+     for (auto&& [submit, handle] : std::views::zip(submit_span, handles)) {
+-        handle->was_submitted.store(true, std::memory_order_relaxed);
++        handle->completion_serial.store(completion_value,
++                                        std::memory_order_relaxed);
++        handle->was_submitted.store(true, std::memory_order_release);
+         context->strategy->notify_submit(submit, std::move(handle));
+     }
+ 
+diff --git a/src/queue_context.cc b/src/queue_context.cc
+index 39f13c5..e5973e2 100644
+--- a/src/queue_context.cc
++++ b/src/queue_context.cc
+@@ -32,6 +32,32 @@ QueueContext::CommandPoolOwner::~CommandPoolOwner() {
+                                              this->command_pool, nullptr);
+ }
+ 
++QueueContext::CompletionSemaphoreOwner::CompletionSemaphoreOwner(
++    const QueueContext& queue)
++    : queue(queue) {
++
++    const auto& device_context = this->queue.device;
++
++    const auto stci = VkSemaphoreTypeCreateInfo{
++        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
++        .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
++        .initialValue = 0,
++    };
++    const auto sci = VkSemaphoreCreateInfo{
++        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
++        .pNext = &stci,
++    };
++
++    THROW_NOT_VKSUCCESS(device_context.vtable.CreateSemaphore(
++        device_context.device, &sci, nullptr, &this->semaphore));
++}
++
++QueueContext::CompletionSemaphoreOwner::~CompletionSemaphoreOwner() {
++    const auto& device_context = this->queue.device;
++    device_context.vtable.DestroySemaphore(device_context.device,
++                                           this->semaphore, nullptr);
++}
++
+ QueueContext::QueueContext(DeviceContext& device, const VkQueue& queue,
+                            const std::uint32_t& qfi)
+     : device(device), queue(queue), family_index(qfi),
+@@ -44,6 +70,8 @@ QueueContext::QueueContext(DeviceContext& device, const VkQueue& queue,
+     }
+ 
+     this->command_pool = std::make_unique<CommandPoolOwner>(*this);
++    this->completion_semaphore =
++        std::make_unique<CompletionSemaphoreOwner>(*this);
+     this->timestamp_pool = std::make_unique<TimestampPool>(*this);
+     this->strategy = [&]() -> std::unique_ptr<QueueStrategy> {
+         if (device.instance.layer.should_expose_reflex) {
+diff --git a/src/queue_context.hh b/src/queue_context.hh
+index cc9aa31..cb46c0e 100644
+--- a/src/queue_context.hh
++++ b/src/queue_context.hh
+@@ -42,6 +42,34 @@ class QueueContext final : public Context {
+     };
+ 
+     std::unique_ptr<CommandPoolOwner> command_pool{};
++
++    // Timeline semaphore signalled after each of our modified submissions
++    // (one extra empty batch per vkQueueSubmit). A timestamp handle's command
++    // buffers may only be reset once this reaches the handle's serial: the end
++    // timestamp being available does NOT mean the batch left the pending state
++    // (re-recording pending command buffers hangs RDNA4, issue #39).
++    struct CompletionSemaphoreOwner final {
++      private:
++        const QueueContext& queue;
++        VkSemaphore semaphore{};
++
++      public:
++        explicit CompletionSemaphoreOwner(const QueueContext& queue);
++        CompletionSemaphoreOwner(const CompletionSemaphoreOwner&) = delete;
++        CompletionSemaphoreOwner(CompletionSemaphoreOwner&&) = delete;
++        CompletionSemaphoreOwner&
++        operator=(const CompletionSemaphoreOwner&) = delete;
++        CompletionSemaphoreOwner& operator=(CompletionSemaphoreOwner&&) = delete;
++        ~CompletionSemaphoreOwner();
++
++      public:
++        operator const VkSemaphore&() const { return this->semaphore; }
++    };
++    std::unique_ptr<CompletionSemaphoreOwner> completion_semaphore{};
++    // Last value submitted for completion_semaphore. Queue submission is
++    // externally synchronised per queue, so only one thread increments it.
++    std::uint64_t completion_serial{};
++
+     std::unique_ptr<TimestampPool> timestamp_pool{};
+     std::unique_ptr<QueueStrategy> strategy{};
+ 
+diff --git a/src/timestamp_pool.cc b/src/timestamp_pool.cc
+index ba7a6e1..9892f22 100644
+--- a/src/timestamp_pool.cc
++++ b/src/timestamp_pool.cc
+@@ -58,6 +58,15 @@ TimestampPool::QueryChunk::CommandBuffersOwner::CommandBuffersOwner(
+     };
+     THROW_NOT_VKSUCCESS(device_context.vtable.AllocateCommandBuffers(
+         device_context.device, &cbai, std::data(this->command_buffers)));
++
++    // Command buffers are dispatchable objects: one created by a layer through
++    // the next layer has no loader dispatch pointer yet. Give it the device's
++    // (what vkSetDeviceLoaderData does), so layers below that look up their
++    // dispatch table by it (validation, others) don't crash on ours.
++    for (const auto& command_buffer : this->command_buffers) {
++        *reinterpret_cast<void**>(command_buffer) =
++            *reinterpret_cast<void* const*>(device_context.device);
++    }
+ }
+ 
+ TimestampPool::QueryChunk::CommandBuffersOwner::~CommandBuffersOwner() {
+@@ -166,8 +175,34 @@ void TimestampPool::do_reaper(const std::stop_token stoken) {
+         // Allow more to go on the queue while we wait for it to finish.
+         lock.unlock();
+         // Only wait if the timestamp commands actually made it to the GPU.
+-        if (handle_ptr->was_submitted.load(std::memory_order_relaxed)) {
+-            handle_ptr->await_end();
++        // Wait for the whole batch to complete (timeline semaphore), not just
++        // for the end timestamp: the command buffers stay pending until then,
++        // and resetting/re-recording pending ones hangs RDNA4 (issue #39).
++        if (handle_ptr->was_submitted.load(std::memory_order_acquire)) {
++            const auto serial =
++                handle_ptr->completion_serial.load(std::memory_order_relaxed);
++            const auto& device_context = this->queue_context.device;
++            const auto& vtable = device_context.vtable;
++            const auto wait_semaphores =
++                vtable.WaitSemaphores ? vtable.WaitSemaphores
++                                      : vtable.WaitSemaphoresKHR;
++            if (serial && wait_semaphores &&
++                this->queue_context.completion_semaphore) {
++                const VkSemaphore semaphore =
++                    *this->queue_context.completion_semaphore;
++                const auto swi = VkSemaphoreWaitInfo{
++                    .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
++                    .semaphoreCount = 1,
++                    .pSemaphores = &semaphore,
++                    .pValues = &serial,
++                };
++                // 100 ms slices: a lost device returns an error and ends it.
++                while (wait_semaphores(device_context.device, &swi,
++                                       100'000'000ull) == VK_TIMEOUT) {
++                }
++            } else {
++                handle_ptr->await_end();
++            }
+         }
+ 
+         // Lock our mutex, allow the queue to use it again and delete it.
+diff --git a/src/timestamp_pool.hh b/src/timestamp_pool.hh
+index 4e5f568..c4e8a68 100644
+--- a/src/timestamp_pool.hh
++++ b/src/timestamp_pool.hh
+@@ -118,6 +118,9 @@ class TimestampPool final {
+         // then the reaper must skip await_end as the queries were reset but
+         // never written (avoiding a hang).
+         std::atomic<bool> was_submitted{};
++        // completion_semaphore value signalled after the batch holding this
++        // handle's command buffers. Set (before was_submitted) on success.
++        std::atomic<std::uint64_t> completion_serial{};
+ 
+       public:
+         explicit Handle(TimestampPool& timestamp_pool, QueryChunk& query_chunk,

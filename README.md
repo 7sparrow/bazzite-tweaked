@@ -14,7 +14,16 @@ Bazzite (stable + testing) with:
   package to `/var/lib/bazzite-tweaked/piper/<commit>/`, applies `patches/piper/<version>/` and points Piper
   at it with a system flatpak override. Re-runs on every Piper update; if no patch set applies, the
   override is removed and stock Piper runs.
+- **low_latency_layer** (Korthos Reflex/Anti-Lag, opt-in `LOW_LATENCY_LAYER=1`): built from the author's
+  repo (`main`) with `patches/low_latency_layer/` (issue #39 RDNA4 hang fix), replacing Bazzite's package.
+  If the fix stops applying it builds plain upstream and the run shows a warning.
+- **lsfg-vk**: the author's official prebuilt "latest git version" from builds.lsfg-vk.dev, unmodified
+  (CC BY-NC-ND 4.0), 64- and 32-bit layers, lsfg-vk-ui/cli.
 - Build tools and packages: `build_files/packages.txt`, plus luciole-nightly (Terra) and the custom EDID.
+
+## Build recap
+Every run page shows a recap per tag: what was applied, skipped or warned, versions, and which pieces were
+rebuilt or reused. The same recap is in the image: `cat /usr/share/bazzite-tweaked/build-report.md`.
 
 ## How builds happen
 `.github/workflows/build.yml` checks `ghcr.io/ublue-os/bazzite:{stable,testing}` every 4 h and rebuilds a

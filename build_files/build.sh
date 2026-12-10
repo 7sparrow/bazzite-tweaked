@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Runs inside the image build (Containerfile). Inputs: /ctx/out (prebuilt RPMs + amdgpu.ko),
-# /ctx/patches, /ctx/build_files. Hard failures (KWin, amdgpu) stop the build, so the last good
-# image stays live. mpv/Piper failures only warn: stock mpv/Piper ship instead.
+# Runs inside the image build (Containerfile). Inputs: /ctx/out (prebuilt pieces), /ctx/patches,
+# /ctx/build_files. Writes a recap of what was applied/skipped to
+# /usr/share/bazzite-tweaked/build-report.md (shown on the GitHub run page and kept in the image).
+# Hard failures (KWin, amdgpu) stop the build, so the last good image stays live.
 set -euo pipefail
 OUT=/ctx/out
 KVER=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel | tail -1)
-mkdir -p /usr/share/bazzite-tweaked
-WARN=/usr/share/bazzite-tweaked/build-warnings
-: > "$WARN"
-warn() { echo "WARNING: $*"; echo "$*" >> "$WARN"; }
+S=/usr/share/bazzite-tweaked; mkdir -p "$S"
+REP=$S/build-report.md; ROWS=$(mktemp); WARNS=$(mktemp)
+row()  { printf '| %s | %s | %s |\n' "$1" "$2" "$3" >> "$ROWS"; }
+ok()   { row "$1" "✅ applied" "$2"; }
+skip() { row "$1" "⏭️ skipped" "$2"; echo "$1: $2" >> "$WARNS"; echo "WARNING: $1: $2"; }
+warn() { row "$1" "⚠️ applied with warning" "$2"; echo "$1: $2" >> "$WARNS"; echo "WARNING: $1: $2"; }
 step() { echo; echo "=== $* ==="; }
+built() { cat "$1/BUILT" 2>/dev/null || echo "?"; }
 
-# install the built RPMs whose names the base already has (or all, with "all")
+# install built RPMs whose names the base already has (or all, with "all")
 install_built() { # dir mode
   local f n pk=()
   for f in "$1"/*.rpm; do
@@ -26,13 +30,14 @@ install_built() { # dir mode
 step "KWin with HDR scanout patches"
 install_built "$OUT/kwin" installed
 rpm -q kwin | grep -q tweaked || { echo "patched KWin not installed"; exit 1; }
+ok "KWin HDR scanout patches" "$(rpm -q kwin) — $(built "$OUT/kwin")"
 
 step "mpv with bypass-kde-scaling"
 if compgen -G "$OUT/mpv/*.rpm" >/dev/null && install_built "$OUT/mpv" all; then
-  rpm -q mpv
+  ok "mpv bypass-kde-scaling" "$(rpm -q mpv) — $(built "$OUT/mpv")"
 else
-  warn "patched mpv missing (patch did not apply?): installing stock mpv"
   dnf5 -y install mpv
+  skip "mpv bypass-kde-scaling" "patch did not apply/build failed: stock $(rpm -q mpv) installed"
 fi
 
 step "amdgpu with generic COLOR_PIPELINE for $KVER"
@@ -45,27 +50,64 @@ cat > /usr/lib/dracut/dracut.conf.d/90-kwin-direct-scanout.conf <<EOC
 # bazzite-tweaked: COLOR_PIPELINE amdgpu + its loader in the initramfs (amdgpu loads early)
 install_items+=" /usr/lib/modprobe.d/kwin-direct-scanout.conf /usr/libexec/kwin-direct-scanout/load.sh $D/amdgpu.ko $D/deps $D/kver "
 EOC
+ok "amdgpu COLOR_PIPELINE" "built for kernel $KVER (stock with karg kwin_direct_scanout=off)"
 
 step "Packages"
 mapfile -t PKGS < <(sed -e 's/#.*//' -e '/^\s*$/d' /ctx/build_files/packages.txt)
 dnf5 -y install "${PKGS[@]}"
-dnf5 -y install --enablerepo=terra --setopt=terra.includepkgs='luciole*' luciole-nightly \
-  || warn "luciole-nightly (Terra) failed to install"
-dnf5 -y remove vulkan-low-latency-layer || true
+ok "Packages (packages.txt)" "${#PKGS[@]} packages: ${PKGS[*]}"
+if dnf5 -y install --enablerepo=terra --setopt=terra.includepkgs='luciole*' luciole-nightly; then
+  ok "Luciole (Terra)" "$(rpm -q luciole-nightly)"
+else
+  skip "Luciole (Terra)" "install from Terra failed"
+fi
+
+step "low_latency_layer (Korthos, author's repo + issue #39 fix)"
+dnf5 -y remove vulkan-low-latency-layer || true   # Bazzite's package, replaced by the author's build
+if [ -f "$OUT/llayer/BUILT" ]; then
+  cp -a "$OUT/llayer/root/." /
+  if [ -f "$OUT/llayer/WARN" ]; then warn "low_latency_layer" "$(built "$OUT/llayer"); $(tr '\n' ' ' < "$OUT/llayer/WARN")"
+  else ok "low_latency_layer" "$(built "$OUT/llayer")"; fi
+else
+  skip "low_latency_layer" "build failed: not installed (Bazzite's package was removed)"
+fi
+
+step "lsfg-vk (official prebuilt, unmodified)"
+if rpm -q lsfg-vk >/dev/null 2>&1; then dnf5 -y remove lsfg-vk; fi
+if [ -f "$OUT/lsfg/BUILT" ]; then
+  cp -a "$OUT/lsfg/root/." /
+  ok "lsfg-vk" "$(built "$OUT/lsfg") from builds.lsfg-vk.dev, 64 + 32-bit layer"
+else
+  skip "lsfg-vk" "download failed: not installed"
+fi
 
 step "Piper patch (applied on the PC to the Flathub Piper, see piper-patch)"
-mkdir -p /usr/share/bazzite-tweaked/patches
-cp -r /ctx/patches/piper /usr/share/bazzite-tweaked/patches/
+mkdir -p "$S/patches"; cp -r /ctx/patches/piper "$S/patches/"
 systemctl enable bazzite-tweaked-piper.path bazzite-tweaked-piper.service
+ok "Piper patches" "patch sets $(ls /ctx/patches/piper | tr '\n' ' ')shipped; applied on the PC on each Piper update (check: systemctl status bazzite-tweaked-piper)"
 
 step "initramfs for $KVER"
 dracut --no-hostonly --kver "$KVER" --reproducible --zstd -v --add ostree \
   -f "/usr/lib/modules/$KVER/initramfs.img" 2>&1 | grep -E 'amdgpu|kwin-direct|edid|Creating|ERROR' || true
 chmod 0600 "/usr/lib/modules/$KVER/initramfs.img"
-lsinitrd "/usr/lib/modules/$KVER/initramfs.img" | grep -q "kwin-direct-scanout/$KVER/amdgpu.ko" \
-  || { echo "amdgpu.ko not in initramfs"; exit 1; }
+lsinitrd "/usr/lib/modules/$KVER/initramfs.img" > /tmp/initrd.list
+grep -q "kwin-direct-scanout/$KVER/amdgpu.ko" /tmp/initrd.list || { echo "amdgpu.ko not in initramfs"; exit 1; }
+if grep -q "firmware/edid/edid.bin" /tmp/initrd.list; then ok "Custom EDID" "in initramfs"; else warn "Custom EDID" "not found in initramfs"; fi
 
 step "Cleanup"
 dnf5 clean all
 rm -rf /var/cache/* /var/log/* /var/lib/dnf
-echo; echo "build warnings:"; cat "$WARN"
+
+{
+  echo "## bazzite-tweaked build recap"
+  echo
+  echo "Base: $(. /usr/lib/os-release; echo "${PRETTY_NAME:-?} ${VERSION:-}") — kernel $KVER — built $(date -u '+%Y-%m-%d %H:%M UTC')"
+  echo
+  echo "| Component | Result | Details |"
+  echo "|---|---|---|"
+  cat "$ROWS"
+  echo
+  if [ -s "$WARNS" ]; then echo "**Needs attention:**"; sed 's/^/- /' "$WARNS"; else echo "Everything applied."; fi
+} > "$REP"
+cp "$WARNS" "$S/build-warnings"
+echo; cat "$REP"

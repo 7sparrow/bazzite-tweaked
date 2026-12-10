@@ -5,7 +5,7 @@ set -euo pipefail
 OUT=$(realpath -m "$1"); HERE=$(cd "$(dirname "$0")" && pwd)
 KVER=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel | tail -1)
 # no "dnf upgrade": the compiler must stay the one the base (and its kernel) came with
-dnf5 -y -q install --setopt=install_weak_deps=False make flex bison bc elfutils-libelf-devel openssl-devel \
+dnf5 -y -q --allowerasing --setopt=disable_excludes='*' install --setopt=install_weak_deps=False make flex bison bc elfutils-libelf-devel openssl-devel \
   perl dwarves rust rust-src bindgen-cli clang-libs binutils kmod curl xz diffutils findutils git-core >/dev/null
 mkdir -p "$OUT"; rm -rf "${OUT:?}"/*
 "$HERE/build-amdgpu.sh" "$KVER" "$OUT/$KVER"
