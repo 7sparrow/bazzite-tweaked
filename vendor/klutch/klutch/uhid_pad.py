@@ -6,7 +6,7 @@ the kernel's hid-microsoft driver answers rumble uploads itself and hands Klutch
 ever waits on Klutch.
 
 Steam would read an Elite raw (hidraw) with its own driver, which ignores the paddles. The udev rule
-99-zz-klutch-elite-paddles.rules hides the hidraw node of pads marked with UHID_PHYS, so Steam uses the evdev node,
+72-klutch-elite-paddles.rules hides the hidraw node of pads marked with UHID_PHYS, so Steam uses the evdev node,
 where the 4 extra buttons are the Elite's paddles P1-P4. Report layout: SDL's SDL_hidapi_xboxone.c, 20-byte report.
 
 Same calls as the uinput pad (write/syn/capabilities/close), so output.PadOut and every binding use it unchanged:

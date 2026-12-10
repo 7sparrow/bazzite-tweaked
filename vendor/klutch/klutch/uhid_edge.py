@@ -9,7 +9,7 @@ such games can bind:
     R5 (top right,  BTN_GRIPR2) -> right Fn            byte 10 bit 0x20
 Only one virtual pad exists (this one replaces the Elite), so Steam lists only the Edge.
 
-The hidraw node stays open to the user on purpose (different UHID phys than the Elite's, so the 99-zz paddles rule
+The hidraw node stays open to the user on purpose (different UHID phys than the Elite's, so the 72- paddles rule
 leaves it alone): the back buttons only exist in the raw report; the kernel's hid-playstation doesn't map them.
 Rumble: the kernel (force feedback on the evdev node) and Steam/games (hidraw) both send output report 0x02; its
 motor bytes go to the real pad like the Elite's. Lightbar/LEDs/adaptive triggers are ignored.

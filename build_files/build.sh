@@ -163,7 +163,7 @@ mkdir -p "$KL"; cp -a /ctx/vendor/klutch/. "$KL/"
 install -m 755 "$KL/packaging/klutch-pad" /usr/libexec/klutch-pad
 sed -i 's#/usr/local/libexec/klutch-pad#/usr/libexec/klutch-pad#g' "$KL/klutch/pad_hider.py" "$KL/packaging/klutch-unhide-later" \
   "$KL/packaging/udev/71-klutch-hide-pad.rules" "$KL/packaging/klutch-pad"
-for r in 70-klutch-uhid 71-klutch-hide-pad 99-zz-klutch-elite-paddles; do
+for r in 70-klutch-uhid 71-klutch-hide-pad 72-klutch-elite-paddles; do
   install -m 644 "$KL/packaging/udev/$r.rules" "/usr/lib/udev/rules.d/$r.rules"
 done
 echo uhid > /usr/lib/modules-load.d/klutch-uhid.conf

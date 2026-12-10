@@ -1,7 +1,7 @@
 #!/bin/sh
 # Klutch's system part, installed once: `sudo packaging/install-root.sh`. Undo: `sudo packaging/uninstall-root.sh`.
 #   70-klutch-uhid.rules              /dev/uhid usable by the logged-in user (Klutch's virtual controller)
-#   99-zz-klutch-elite-paddles.rules  extra buttons work as paddles in Steam (see the file)
+#   72-klutch-elite-paddles.rules     extra buttons work as paddles in Steam (see the file)
 #   71-klutch-hide-pad.rules          "Hide controller from Steam": the G7 is hidden from Steam while Klutch has it
 #   /usr/local/libexec/klutch-pad     that rule's helper (hands the hidden pad to Klutch; see the file)
 #   /etc/sudoers.d/klutch             lets Klutch run only `klutch-pad hide` / `klutch-pad unhide` without a password
@@ -10,7 +10,8 @@ set -e
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo: sudo $0"; exit 1; }
 d="$(cd "$(dirname "$0")" && pwd)/udev"
 install -m 644 "$d/70-klutch-uhid.rules" /etc/udev/rules.d/70-klutch-uhid.rules
-install -m 644 "$d/99-zz-klutch-elite-paddles.rules" /etc/udev/rules.d/99-zz-klutch-elite-paddles.rules
+install -m 644 "$d/72-klutch-elite-paddles.rules" /etc/udev/rules.d/72-klutch-elite-paddles.rules
+rm -f /etc/udev/rules.d/99-zz-klutch-elite-paddles.rules   # replaced by 72- (it left Steam a window)
 # Hide controller from Steam (off until turned on in Klutch's Defaults)
 install -d -m 755 /usr/local/libexec
 install -m 755 "$d/../klutch-pad" /usr/local/libexec/klutch-pad
