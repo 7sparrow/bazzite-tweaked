@@ -10,9 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Rebuild both tags even if Bazzite has not changed"
+        description: "Rebuild even if Bazzite has not changed"
         type: boolean
         default: true
+      only:
+        description: "Which tags to build"
+        type: choice
+        options: [both, stable, testing]
+        default: both
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/bazzite-tweaked
@@ -33,10 +38,12 @@ jobs:
       - id: c
         env:
           FORCE: ${{ github.event_name != 'schedule' }}
+          ONLY: ${{ inputs.only || 'both' }}
           CREDS: ${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}
         run: |
           image=${IMAGE,,}; tags=()
           for t in stable testing; do
+            [ "$ONLY" = both ] || [ "$ONLY" = "$t" ] || continue
             up=$(skopeo inspect --no-tags --format '{{.Digest}}' docker://$UPSTREAM:$t)
             ours=$(skopeo inspect --no-tags --creds "$CREDS" --format '{{index .Labels "io.github.bazzite-tweaked.base-digest"}}' docker://$image:$t 2>/dev/null || true)
             echo "$t: upstream $up, last built from ${ours:-nothing}"
