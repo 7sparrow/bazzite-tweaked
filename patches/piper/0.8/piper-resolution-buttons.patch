@@ -1,0 +1,149 @@
+--- a/piper/resolutionrow.py
++++ b/piper/resolutionrow.py
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: GPL-2.0-or-later
+ 
++from gettext import gettext as _
+ from typing import Optional
+ 
+ import gi
+@@ -78,10 +79,27 @@
+         self._disabled_handler = connect_signal_with_weak_ref(
+             self, resolution, "notify::is-disabled", self._on_status_changed
+         )
++        self._default_handler = connect_signal_with_weak_ref(
++            self, resolution, "notify::is-default", self._on_status_changed
++        )
+         connect_signal_with_weak_ref(
+             self, resolution, "notify::resolution", self._on_profile_resolution_changed
+         )
+ 
++        # "Set default" button, packed next to "Disable" and "Set active".
++        # Stock Piper has no UI for this even though ratbagd supports it.
++        self.default_button = Gtk.Button(label=_("Set default"))
++        self.default_button.set_tooltip_text(
++            _("Use this resolution when the mouse powers on")
++        )
++        self.default_button.connect("clicked", self._on_default_button_clicked)
++        button_box = self.active_button.get_parent()
++        button_box.pack_start(self.default_button, False, True, 0)
++        button_box.reorder_child(self.default_button, 2)
++        self.active_button.set_margin_end(0)
++        self.default_button.set_margin_end(6)
++        self.default_button.show()
++
+         # Get resolution capabilities and update internal values.
+         if RatbagdResolution.CAP_SEPARATE_XY_RESOLUTION in resolution.capabilities:
+             self.CAP_SEPARATE_XY_RESOLUTION = True
+@@ -135,16 +153,19 @@
+ 
+     def _on_disable_button_toggled(self, togglebutton: Gtk.Button) -> None:
+         # The disable button has been toggled, update RatbagdResolution.
++        # The UI is refreshed by notify::is-disabled once ratbagd confirms.
+         self._resolution.set_disabled(togglebutton.get_active())
+ 
+-        # Update UI
+-        self._on_status_changed(self._resolution, _pspec=None)
+-
+     @Gtk.Template.Callback("_on_active_button_clicked")
+     def _on_active_button_clicked(self, _togglebutton: Gtk.Button) -> None:
+         # The set active button has been clicked, update RatbagdResolution.
+         self._resolution.set_active()
+ 
++    def _on_default_button_clicked(self, _button: Gtk.Button) -> None:
++        # The set default button has been clicked, update RatbagdResolution.
++        # The UI is refreshed by notify::is-default once ratbagd confirms.
++        self._resolution.set_default()
++
+     @Gtk.Template.Callback("_on_scroll_event")
+     def _on_scroll_event(self, widget: Gtk.Widget, _event: Gdk.EventScroll) -> bool:
+         # Prevent a scroll in the list to get caught by the scale.
+@@ -161,27 +182,42 @@
+     ) -> None:
+         # The resolution's status changed, update UI.
+         self._on_dpi_values_changed()
+-        if resolution.is_active:
+-            self.active_label.set_visible(True)
+-            self.active_button.set_sensitive(False)
+-            self.disable_button.set_sensitive(False)
++        is_active = resolution.is_active
++        is_default = resolution.is_default
++        is_disabled = resolution.is_disabled
++
++        # Status label: "active", "default" or "active · default".
++        tags = []
++        if is_active:
++            tags.append(_("active"))
++        if is_default:
++            tags.append(_("default"))
++        self.active_label.set_text(" · ".join(tags))
++        self.active_label.set_visible(bool(tags))
++
++        # The disable toggle reads "Enable" while the resolution is disabled.
++        with self.disable_button.handler_block(self._disabled_button_handler):
++            self.disable_button.set_active(is_disabled)
++        if is_disabled:
++            self.disable_button.set_label(_("Enable"))
++            self.disable_button.set_tooltip_text(_("Enable this resolution"))
+         else:
+-            self.active_label.set_visible(False)
+-            self.active_button.set_sensitive(True)
+-            if self.CAP_DISABLE:
+-                with self.disable_button.handler_block(self._disabled_button_handler):
+-                    self.disable_button.set_sensitive(not resolution.is_default)
+-                    if resolution.is_disabled:
+-                        self.disable_button.set_active(True)
+-                        self.active_button.set_sensitive(False)
+-                        self.dpi_label.set_sensitive(False)
+-                        self.dpi_entry.set_sensitive(False)
+-                        self.scale.set_sensitive(False)
+-                    else:
+-                        self.disable_button.set_active(False)
+-                        self.dpi_label.set_sensitive(True)
+-                        self.dpi_entry.set_sensitive(True)
+-                        self.scale.set_sensitive(True)
++            self.disable_button.set_label(_("Disable"))
++            self.disable_button.set_tooltip_text(
++                _("Disable this resolution")
++                if not (is_active or is_default)
++                else _("The active or default resolution cannot be disabled")
++            )
++
++        # libratbag refuses to disable the active or default resolution.
++        self.disable_button.set_sensitive(
++            self.CAP_DISABLE and not is_active and not is_default
++        )
++        self.active_button.set_sensitive(not is_active and not is_disabled)
++        self.default_button.set_sensitive(not is_default and not is_disabled)
++
++        for widget in (self.dpi_label, self.dpi_entry, self.scale):
++            widget.set_sensitive(not is_disabled)
+ 
+     def toggle_revealer(self) -> None:
+         # Toggles the revealer to show or hide the configuration widgets.
+--- a/piper/buttondialog.py
++++ b/piper/buttondialog.py
+@@ -186,6 +186,23 @@
+         if self._action_type == RatbagdButton.ActionType.NONE:
+             self.listbox.select_row(row)
+ 
++        # One-click F13-F16 mappings (evdev KEY_F13..KEY_F16 = 183..186).
++        # These keys don't exist on most keyboards, so they can't be
++        # captured with "Send keystroke".
++        key_supported = RatbagdButton.ActionType.KEY in self._button.action_types
++        for n, evcode in enumerate(range(183, 187), start=13):
++            row = ButtonRow(
++                f"F{n}", _("Keyboard keys"), RatbagdButton.ActionType.KEY, evcode
++            )
++            row.set_sensitive(key_supported)
++            self.listbox.insert(row, i)
++            i += 1
++            if (
++                self._action_type == RatbagdButton.ActionType.KEY
++                and self._mapping == evcode
++            ):
++                self.listbox.select_row(row)
++
+         if self._action_type == RatbagdButton.ActionType.MACRO:
+             self._create_current_macro(macro=self._mapping)
+         elif self._action_type == RatbagdButton.ActionType.KEY:

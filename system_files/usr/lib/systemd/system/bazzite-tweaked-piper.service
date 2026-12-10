@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply bazzite-tweaked patches to the Piper Flatpak (via override, Flatpak untouched)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/bazzite-tweaked/piper-patch
+
+[Install]
+WantedBy=multi-user.target

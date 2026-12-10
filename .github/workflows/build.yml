@@ -1,0 +1,137 @@
+name: build
+# Rebuilds when Bazzite stable/testing publishes a new image (checked every 4 h), on push, or by hand.
+# Every build re-applies our patches to the base's own KWin/mpv and rebuilds amdgpu for its kernel.
+on:
+  schedule:
+    - cron: "23 */4 * * *"
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild both tags even if Bazzite has not changed"
+        type: boolean
+        default: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/bazzite-tweaked
+  UPSTREAM: ghcr.io/ublue-os/bazzite
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: read
+    outputs:
+      tags: ${{ steps.c.outputs.tags }}
+    steps:
+      - id: c
+        env:
+          FORCE: ${{ github.event_name != 'schedule' }}
+          CREDS: ${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=${IMAGE,,}; tags=()
+          for t in stable testing; do
+            up=$(skopeo inspect --no-tags --format '{{.Digest}}' docker://$UPSTREAM:$t)
+            ours=$(skopeo inspect --no-tags --creds "$CREDS" --format '{{index .Labels "io.github.bazzite-tweaked.base-digest"}}' docker://$image:$t 2>/dev/null || true)
+            echo "$t: upstream $up, last built from ${ours:-nothing}"
+            if [ "$FORCE" = true ] || [ "$up" != "$ours" ]; then tags+=("\"$t\""); fi
+          done
+          echo "tags=[$(IFS=,; echo "${tags[*]}")]" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.tags != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1          # second tag reuses the first one's KWin/mpv/amdgpu builds from cache
+      matrix:
+        tag: ${{ fromJSON(needs.check.outputs.tags) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo docker system prune -af >/dev/null || true
+          df -h /
+
+      - name: Pull base
+        id: base
+        run: |
+          podman pull -q $UPSTREAM:${{ matrix.tag }}
+          digest=$(podman image inspect --format '{{.Digest}}' $UPSTREAM:${{ matrix.tag }})
+          base=$UPSTREAM@$digest
+          q() { podman run --rm $base rpm -q --qf "$1\n" "${@:2}" | tail -1; }
+          {
+            echo "image=$base"
+            echo "digest=$digest"
+            echo "version=$(podman image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' $base)"
+            echo "kver=$(q '%{VERSION}-%{RELEASE}.%{ARCH}' kernel)"
+            echo "kwin=$(q '%{VERSION}-%{RELEASE}' kwin)"
+            echo "qt=$(q '%{VERSION}-%{RELEASE}' qt6-qtbase)"
+            echo "mpv=$(podman run --rm $base dnf5 -q repoquery --latest-limit 1 --arch x86_64 --qf '%{version}-%{release}\n' mpv | tail -1)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      # --- KWin (required) ---
+      - uses: actions/cache@v4
+        id: kwin
+        with:
+          path: out/kwin
+          key: kwin-${{ steps.base.outputs.kwin }}-qt${{ steps.base.outputs.qt }}-${{ hashFiles('patches/kwin/**', 'scripts/build-rpm.sh') }}
+      - name: Build KWin
+        if: steps.kwin.outputs.cache-hit != 'true'
+        run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh kwin /src/out/kwin
+
+      # --- mpv (optional: stock mpv if the patch stops applying) ---
+      - uses: actions/cache@v4
+        id: mpv
+        with:
+          path: out/mpv
+          key: mpv-${{ steps.base.outputs.mpv }}-${{ hashFiles('patches/mpv/**', 'scripts/build-rpm.sh') }}
+      - name: Build mpv
+        if: steps.mpv.outputs.cache-hit != 'true'
+        run: |
+          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh mpv /src/out/mpv \
+            || { echo "::warning::patched mpv failed to build for ${{ steps.base.outputs.mpv }}: image gets stock mpv"; rm -rf out/mpv; mkdir -p out/mpv; }
+
+      # --- amdgpu (required) ---
+      - uses: actions/cache@v4
+        id: amdgpu
+        with:
+          path: out/amdgpu
+          key: amdgpu-${{ steps.base.outputs.kver }}-${{ hashFiles('scripts/build-amdgpu*.sh') }}
+      - name: Build amdgpu
+        if: steps.amdgpu.outputs.cache-hit != 'true'
+        run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-amdgpu-in-base.sh /src/out/amdgpu
+
+      - name: Build image
+        run: |
+          mkdir -p out/mpv
+          sudo chown -R "$(id -u):$(id -g)" out 2>/dev/null || true
+          podman build --format oci \
+            --build-arg BASE_IMAGE=${{ steps.base.outputs.image }} \
+            --label io.github.bazzite-tweaked.base-digest=${{ steps.base.outputs.digest }} \
+            --label org.opencontainers.image.version=${{ steps.base.outputs.version }}-tweaked \
+            --label org.opencontainers.image.title=bazzite-tweaked \
+            -t localhost/bazzite-tweaked:${{ matrix.tag }} .
+          podman run --rm localhost/bazzite-tweaked:${{ matrix.tag }} cat /usr/share/bazzite-tweaked/build-warnings | while read -r l; do echo "::warning::$l"; done
+
+      - name: Push
+        run: |
+          image=${IMAGE,,}
+          podman login ghcr.io -u "${{ github.actor }}" -p "${{ secrets.GITHUB_TOKEN }}"
+          for t in ${{ matrix.tag }} ${{ matrix.tag }}-${{ steps.base.outputs.version }}; do
+            podman push -q localhost/bazzite-tweaked:${{ matrix.tag }} docker://$image:$t
+          done
+          echo "pushed $image:${{ matrix.tag }} (base ${{ steps.base.outputs.version }}, kwin ${{ steps.base.outputs.kwin }}, kernel ${{ steps.base.outputs.kver }})" >> "$GITHUB_STEP_SUMMARY"

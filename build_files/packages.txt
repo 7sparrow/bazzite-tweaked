@@ -1,0 +1,36 @@
+# Installed into the image from the base's own repos (one per line, # = comment)
+# --- build systems ---
+cmake
+meson
+ninja-build
+autoconf
+automake
+libtool
+patch
+ccache
+# --- compilers / python ---
+clang
+lld
+python3-devel
+# --- packaging ---
+rpm-build
+rpmdevtools
+# --- graphics / Vulkan headers ---
+vulkan-headers
+vulkan-loader-devel
+libdrm-devel
+wayland-devel
+wayland-protocols-devel
+libxkbcommon-devel
+mesa-libEGL-devel
+# --- debugging ---
+strace
+perf
+ltrace
+edid-decode
+# --- previously layered on this PC ---
+crontabs
+gnome-boxes
+kcron
+openssl3-libs.i686
+wlogout

@@ -1,0 +1,158 @@
+diff --git a/DOCS/man/options.rst b/DOCS/man/options.rst
+index dddff27..9935ccf 100644
+--- a/DOCS/man/options.rst
++++ b/DOCS/man/options.rst
+@@ -6605,6 +6605,15 @@ them.
+     frame presentation if it is supported by the compositor (default: ``yes``).
+     This only has an effect if ``--video-sync=display-...`` is being used.
+ 
++``--bypass-kde-scaling=<yes|no>``
++    Declare HDR output (PQ and HLG) with the compositor's own reference white
++    instead of 203 cd/m², and with the relative colorimetric rendering intent
++    when the compositor offers it (default: ``no``). KWin scales HDR content by
++    (its reference white) / (the declared one), where its reference white
++    follows the SDR brightness setting; with this option the factor is 1, so
++    PQ values arrive at the display unchanged, and KWin does not tone-map. The
++    screen's luminances are taken as reported, in cd/m². Wayland only.
++
+ ``--wayland-session=<string>``
+     Set the wayland session name for window restoration (default: unset).
+     Not setting this or setting it to the empty string disables session
+diff --git a/options/options.c b/options/options.c
+index a432414..7e0a2fa 100644
+--- a/options/options.c
++++ b/options/options.c
+@@ -222,6 +222,7 @@ static const m_option_t mp_vo_opt_list[] = {
+     {"wayland-edge-pixels-touch", OPT_INT(wl_edge_pixels_touch),
+         M_RANGE(0, INT_MAX)},
+     {"wayland-present", OPT_BOOL(wl_present)},
++    {"bypass-kde-scaling", OPT_BOOL(wl_bypass_kde_scaling)},
+     {"wayland-session", OPT_STRING(wayland_session)},
+ #endif
+ #if HAVE_WIN32_DESKTOP
+diff --git a/options/options.h b/options/options.h
+index 1f8e7cb..23f9f57 100644
+--- a/options/options.h
++++ b/options/options.h
+@@ -44,6 +44,7 @@ typedef struct mp_vo_opts {
+     int wl_edge_pixels_pointer;
+     int wl_edge_pixels_touch;
+     bool wl_present;
++    bool wl_bypass_kde_scaling;
+ 
+     float panscan;
+     float zoom;
+diff --git a/video/out/wayland_common.c b/video/out/wayland_common.c
+index d5a008c..68eb195 100644
+--- a/video/out/wayland_common.c
++++ b/video/out/wayland_common.c
+@@ -2066,6 +2066,9 @@ static void log_color_space(struct mp_log *log,
+ static void supported_intent(void *data, struct wp_color_manager_v1 *color_manager,
+                              uint32_t render_intent)
+ {
++    struct vo_wayland_state *wl = data;
++    if (render_intent == WP_COLOR_MANAGER_V1_RENDER_INTENT_RELATIVE)
++        wl->supports_relative_intent = true;
+ }
+ 
+ static void supported_feature(void *data, struct wp_color_manager_v1 *color_manager,
+@@ -2206,7 +2209,9 @@ static void image_description_ready2(void *data, struct wp_image_description_v1
+     struct vo_wayland_state *wl = data;
+     wl->image_description_pending = false;
+     wp_color_management_surface_v1_set_image_description(wl->color_surface, image_description,
+-                                                         WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
++                                                         wl->use_relative_intent
++                                                             ? WP_COLOR_MANAGER_V1_RENDER_INTENT_RELATIVE
++                                                             : WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
+     MP_TRACE(wl, "Image description set on color surface.\n");
+     wp_image_description_v1_destroy(image_description);
+ }
+@@ -2257,6 +2262,22 @@ static void info_done(void *data, struct wp_image_description_info_v1 *image_des
+         MP_VERBOSE(wl, "Setting preferred transfer to PQ for HDR output.\n");
+         wd->csp.transfer = PL_COLOR_TRC_PQ;
+     }
++    // --bypass-kde-scaling: HDR output is declared with the compositor's own reference white
++    // (see set_color_management), so the compositor does not scale it by
++    // (its reference white) / 203. The screen's luminances are then used as they are, in
++    // cd/m², instead of being rescaled to libplacebo's 203 reference.
++    if (wl->opts->wl_bypass_kde_scaling && pl_color_transfer_is_hdr(wd->csp.transfer)) {
++        if (wd->ref_luma != wl->compositor_ref_luma) {
++            MP_VERBOSE(wl, "bypass-kde-scaling: compositor reference white %.2f cd/m2\n", wd->ref_luma);
++            wl->compositor_ref_luma = wd->ref_luma;
++            // declare it again with the next frame (e.g. SDR brightness changed)
++            wl->last_hint_params = (struct mp_image_params){0};
++        }
++        wl->preferred_csp = wd->csp;
++        talloc_free(wd);
++        return;
++    }
++    wl->compositor_ref_luma = 0;
+     // Wayland luminances are always in reference to the reference luminance. That is,
+     // if max_luma == 2*ref_luma, then there is 2x headroom above paper white. On the
+     // other hand, libplacebo hardcodes PL_COLOR_SDR_WHITE as the reference luminance.
+@@ -3694,6 +3715,7 @@ static void set_color_management(struct vo_wayland_state *wl, struct pl_color_sp
+         goto nosupport;
+ 
+     struct wp_image_description_v1 *image_description;
++    wl->use_relative_intent = false;
+     // scRGB has dedicated creator, and not using the generic one.
+     if (color->transfer == PL_COLOR_TRC_SCRGB && wl->supports_scrgb) {
+         image_description = wp_color_manager_v1_create_windows_scrgb(wl->color_manager);
+@@ -3730,14 +3752,27 @@ static void set_color_management(struct vo_wayland_state *wl, struct pl_color_sp
+     if (!use_metadata)
+         MP_VERBOSE(wl, "supplied color metadata is invalid. Not using it.\n");
+ 
++    // --bypass-kde-scaling: PQ and HLG are declared with the compositor's own reference white,
++    // so its scale factor (its reference / ours) is 1 and PQ arrives unchanged, and with the
++    // relative colorimetric intent, so it does not tone-map either.
++    float hdr_ref = PL_COLOR_SDR_WHITE;
++    bool bypass = wl->opts->wl_bypass_kde_scaling && wl->compositor_ref_luma > 0 &&
++                  pl_color_transfer_is_hdr(color->transfer) && wl->supports_set_luminances;
++    if (bypass)
++        hdr_ref = wl->compositor_ref_luma;
++    wl->use_relative_intent = bypass && wl->supports_relative_intent;
++    if (bypass)
++        MP_VERBOSE(wl, "bypass-kde-scaling: reference white %.2f cd/m2, intent %s\n",
++                   hdr_ref, wl->use_relative_intent ? "relative" : "perceptual");
++
+     if (wl->supports_set_luminances) {
+         switch (color->transfer) {
+         case PL_COLOR_TRC_PQ:
+             // Set min luminance to 0 for PQ as per SMPTE ST 2084
+             wp_image_description_creator_params_v1_set_luminances(image_creator_params,
+-                0 * WAYLAND_MIN_LUM_FACTOR, 10000, PL_COLOR_SDR_WHITE);
++                0 * WAYLAND_MIN_LUM_FACTOR, 10000, lrintf(hdr_ref));
+             MP_VERBOSE(wl, "Setting PQ luminance range: min=0, max=10000, ref=%.2f\n",
+-                PL_COLOR_SDR_WHITE);
++                hdr_ref);
+             // Mastering luminances will be set below
+             break;
+         case PL_COLOR_TRC_LINEAR:
+@@ -3756,6 +3791,11 @@ static void set_color_management(struct vo_wayland_state *wl, struct pl_color_sp
+             break;
+         case PL_COLOR_TRC_HLG:
+             // Leave default for HLG, we wouldn't output it directly, except for pass-through
++            if (bypass) {
++                wp_image_description_creator_params_v1_set_luminances(image_creator_params,
++                    0 * WAYLAND_MIN_LUM_FACTOR, 1000, lrintf(hdr_ref));
++                MP_VERBOSE(wl, "Setting HLG luminance range: min=0, max=1000, ref=%.2f\n", hdr_ref);
++            }
+             break;
+         default:
+             // Set SDR luminance range for all relative transfers
+diff --git a/video/out/wayland_common.h b/video/out/wayland_common.h
+index 1f91bdd..e23567b 100644
+--- a/video/out/wayland_common.h
++++ b/video/out/wayland_common.h
+@@ -133,6 +133,11 @@ struct vo_wayland_state {
+     struct pl_color_space preferred_csp;
+     bool image_description_info_done;
+     bool image_description_pending;
++    // --bypass-kde-scaling: the compositor's own reference white (0 = not known yet), and
++    // whether it offers the relative colorimetric intent.
++    float compositor_ref_luma;
++    bool supports_relative_intent;
++    bool use_relative_intent;
+ 
+     /* color-representation */
+     struct wp_color_representation_manager_v1 *color_representation_manager;

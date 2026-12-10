@@ -1,0 +1,9 @@
+[Unit]
+Description=Re-patch Piper when its Flatpak is installed or updated
+
+[Path]
+PathChanged=/var/lib/flatpak/app/org.freedesktop.Piper/x86_64/stable
+Unit=bazzite-tweaked-piper.service
+
+[Install]
+WantedBy=multi-user.target

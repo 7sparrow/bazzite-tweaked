@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Apply the bazzite-tweaked Piper patches to the Flathub Piper (system install) WITHOUT changing it:
+# copy its python package to /var/lib/bazzite-tweaked/piper/<commit>/, patch the copy, and point
+# Piper at it with a system flatpak override (PYTHONPATH). The Flatpak itself stays stock, so
+# updates and `flatpak repair` are unaffected. Runs at boot and whenever Piper is updated.
+# If no patch set applies (new Piper version), the override is removed: stock Piper runs.
+set -euo pipefail
+APP=org.freedesktop.Piper
+A=/var/lib/flatpak/app/$APP/current/active
+OV=/var/lib/flatpak/overrides/$APP
+STATE=/var/lib/bazzite-tweaked/piper
+PATCHES=/usr/share/bazzite-tweaked/patches/piper
+MARK="# managed by bazzite-tweaked piper-patch"
+
+stock() {  # remove our override (only if it is ours) and stop
+  if [ -f "$OV" ] && grep -qF "$MARK" "$OV"; then rm -f "$OV"; fi
+  rm -rf "$STATE"; echo "$*"; exit 0
+}
+[ -d "$A/files" ] || stock "Piper (system Flatpak) not installed: nothing to do"
+commit=$(basename "$(readlink -f "$A")")
+site=$(compgen -G "$A/files/lib/python3.*/site-packages" | head -1 || true)
+[ -n "$site" ] && [ -d "$site/piper" ] || stock "Piper's python package not found: stock Piper"
+dst=$STATE/$commit
+
+if [ ! -f "$dst/.applied" ]; then
+  rm -rf "$STATE"; mkdir -p "$dst"
+  ok=
+  for set in $(ls -d "$PATCHES"/*/ 2>/dev/null | sort -rV); do   # newest patch set first
+    rm -rf "$dst/piper"; cp -a "$site/piper" "$dst/"
+    if cat "$set"*.patch | patch -d "$dst" -p1 --dry-run -s >/dev/null 2>&1; then
+      cat "$set"*.patch | patch -d "$dst" -p1 -s
+      echo "$(basename "$set")" > "$dst/.applied"; ok=1; break
+    fi
+  done
+  [ -n "$ok" ] || stock "no Piper patch set applies to Flatpak commit $commit: stock Piper"
+fi
+
+tmp=$(mktemp "$OV.XXXXXX")
+cat > "$tmp" <<EOC
+$MARK
+[Context]
+filesystems=$dst:ro;
+
+[Environment]
+PYTHONPATH=$dst
+EOC
+chmod 644 "$tmp"; mkdir -p "$(dirname "$OV")"; mv "$tmp" "$OV"
+echo "Piper $commit patched with set $(cat "$dst/.applied")"

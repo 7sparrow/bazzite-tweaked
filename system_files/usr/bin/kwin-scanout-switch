@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Choose which amdgpu the NEXT boot uses:
+#   kwin-scanout-switch stock  -> Bazzite's amdgpu: gamescope keeps its HDR colour path
+#   kwin-scanout-switch kwin   -> COLOR_PIPELINE amdgpu: KWin HDR direct scanout (default)
+#   kwin-scanout-switch        -> show what is running
+set -euo pipefail
+now=$(grep -qw kwin_direct_scanout=off /proc/cmdline && echo stock || echo kwin)
+case "${1:-}" in
+  stock) rpm-ostree kargs --append-if-missing=kwin_direct_scanout=off ;;
+  kwin)  rpm-ostree kargs --delete-if-present=kwin_direct_scanout=off ;;
+  "") echo "running: $now"; dmesg 2>/dev/null | grep -m1 kwin-direct-scanout || journalctl -kb -g kwin-direct-scanout -o cat 2>/dev/null | head -1; exit 0 ;;
+  *) echo "usage: $0 [stock|kwin]"; exit 1 ;;
+esac
+echo "Done - restart to use it. Running now: $now"

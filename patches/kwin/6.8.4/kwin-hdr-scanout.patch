@@ -1,0 +1,254 @@
+diff --git a/src/backends/drm/drm_colorop.cpp b/src/backends/drm/drm_colorop.cpp
+index a3d493f..27e16b9 100644
+--- a/src/backends/drm/drm_colorop.cpp
++++ b/src/backends/drm/drm_colorop.cpp
+@@ -1108,7 +1108,12 @@ void FixedMatrix::bypass(DrmAtomicCommit *commit)
+     commit->addProperty(*m_bypass, 1);
+ }
+ 
+-DrmColorOp::DrmColorOp(DrmGpu *gpu, uint32_t objectId)
++// bug 521803 test patch (attachment 193864): amdgpu's first plane 1D LUT (the shaper LUT)
++// causes banding in dark gradients, so don't use it; KWin then uses a later 1D LUT instead.
++// KWIN_HDRTEST_SKIP_FIRST_LUT=0 disables this for A/B testing.
++static const bool s_skipFirst1DLut = environmentVariableBoolValue("KWIN_HDRTEST_SKIP_FIRST_LUT").value_or(true);
++
++DrmColorOp::DrmColorOp(DrmGpu *gpu, uint32_t objectId, int previousLutCount)
+     : DrmObject(gpu, objectId, DRM_MODE_OBJECT_ANY)
+     , m_next(this, QByteArrayLiteral("NEXT"))
+     , m_type(this, QByteArrayLiteral("TYPE"), {
+@@ -1141,6 +1146,7 @@ DrmColorOp::DrmColorOp(DrmGpu *gpu, uint32_t objectId)
+                                                                           QByteArrayLiteral("YCbCr 2020 NC Full to RGB"),
+                                                                           QByteArrayLiteral("YCbCr 2020 NC Limited to RGB"),
+                                                                       })
++    , m_previousLutCount(previousLutCount)
+ {
+ }
+ 
+@@ -1178,7 +1184,7 @@ bool DrmColorOp::updateProperties()
+     }
+     if (m_next.value() != 0) {
+         if (!m_nextOp) {
+-            m_nextOp = std::make_unique<DrmColorOp>(gpu(), m_next.value());
++            m_nextOp = std::make_unique<DrmColorOp>(gpu(), m_next.value(), m_previousLutCount + (m_type.enumValue() == Type::Lut1D ? 1 : 0));
+             if (!m_nextOp->init()) {
+                 return false;
+             }
+@@ -1199,6 +1205,11 @@ bool DrmColorOp::updateProperties()
+         qCDebug(KWIN_DRM, "skipping unknown color op %lu", m_type.value());
+         return true;
+     }
++    if (s_skipFirst1DLut && m_previousLutCount == 0 && m_type.enumValue() == Type::Lut1D) {
++        qCDebug(KWIN_DRM, "hdrtest: not using first 1D LUT colorop %u", id());
++        m_op = std::make_unique<UnknownColorOp>(next, bypassProp);
++        return true;
++    }
+     switch (m_type.enumValue()) {
+     case Type::Lut1D:
+         if (!m_size.isValid() || !m_size.value()) {
+diff --git a/src/backends/drm/drm_colorop.h b/src/backends/drm/drm_colorop.h
+index b2df6db..b336d37 100644
+--- a/src/backends/drm/drm_colorop.h
++++ b/src/backends/drm/drm_colorop.h
+@@ -286,7 +286,7 @@ private:
+ class DrmColorOp : public DrmObject
+ {
+ public:
+-    explicit DrmColorOp(DrmGpu *gpu, uint32_t objectId);
++    explicit DrmColorOp(DrmGpu *gpu, uint32_t objectId, int previousLutCount = 0);
+ 
+     bool init();
+     void disable(DrmAtomicCommit *commit) override;
+@@ -315,6 +315,7 @@ private:
+     DrmEnumProperty<FixedMatrixType> m_fixedMatrixType;
+     std::unique_ptr<DrmAbstractColorOp> m_op;
+     std::unique_ptr<DrmColorOp> m_nextOp;
++    int m_previousLutCount = 0;
+ };
+ 
+ }
+diff --git a/src/backends/drm/drm_egl_layer.cpp b/src/backends/drm/drm_egl_layer.cpp
+index f7c02b7..03ea9d3 100644
+--- a/src/backends/drm/drm_egl_layer.cpp
++++ b/src/backends/drm/drm_egl_layer.cpp
+@@ -86,6 +86,20 @@ bool EglGbmLayer::preparePresentationTest()
+ static const auto s_allowHardwareRotation = environmentVariableBoolValue("KWIN_ENABLE_HW_ROTATION");
+ static const bool s_directScanoutDisabled = environmentVariableBoolValue("KWIN_DRM_NO_DIRECT_SCANOUT").value_or(false);
+ 
++bool EglGbmLayer::supportsColorPipeline(const ColorPipeline &pipeline) const
++{
++    if (pipeline.isIdentity()) {
++        return true;
++    }
++    if (!m_plane || drmOutput()->colorPowerTradeoff() == BackendOutput::ColorPowerTradeoff::PreferAccuracy) {
++        return false;
++    }
++    const auto pipelines = m_plane->colorPipelines();
++    return std::ranges::any_of(pipelines, [this, &pipeline](DrmColorOp *colorop) {
++        return colorop->colorOp()->matchPipeline(gpu(), pipeline);
++    });
++}
++
+ bool EglGbmLayer::earlyScanoutChecks()
+ {
+     if (s_directScanoutDisabled) {
+@@ -104,17 +118,8 @@ bool EglGbmLayer::earlyScanoutChecks()
+         // it's likely not worth making this code more complicated to handle those edge cases
+         return false;
+     }
+-    if (!m_colorPipeline.isIdentity()) {
+-        if (!m_plane || drmOutput()->colorPowerTradeoff() == BackendOutput::ColorPowerTradeoff::PreferAccuracy) {
+-            return false;
+-        }
+-        const auto pipelines = m_plane->colorPipelines();
+-        const bool match = std::ranges::any_of(pipelines, [this](DrmColorOp *colorop) {
+-            return colorop->colorOp()->matchPipeline(gpu(), m_colorPipeline);
+-        });
+-        if (!match) {
+-            return false;
+-        }
++    if (!supportsColorPipeline(m_colorPipeline)) {
++        return false;
+     }
+     // kernel documentation says that
+     // "Devices that don’t support subpixel plane coordinates can ignore the fractional part."
+diff --git a/src/backends/drm/drm_egl_layer.h b/src/backends/drm/drm_egl_layer.h
+index 74238da..b656fd0 100644
+--- a/src/backends/drm/drm_egl_layer.h
++++ b/src/backends/drm/drm_egl_layer.h
+@@ -36,6 +36,7 @@ public:
+ 
+ private:
+     bool earlyScanoutChecks() override;
++    bool supportsColorPipeline(const ColorPipeline &pipeline) const override;
+     bool importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame) override;
+     SurfaceItem *presentedDirectScanoutItem() const override;
+ 
+diff --git a/src/compositor.cpp b/src/compositor.cpp
+index 28151db..d9aa381 100644
+--- a/src/compositor.cpp
++++ b/src/compositor.cpp
+@@ -484,6 +484,22 @@ static Rect mapItemToOutputDeviceCoordinates(Item *item, RenderView *view, Logic
+     return backendOutput->transform().map(scaledItemRect.translated(backendOutput->deviceOffset() - scaledOutputPos), backendOutput->pixelSize());
+ }
+ 
++// KWIN_HDRTEST_PLANE_ENCODE=0 restores the stock 6.8 behaviour (always move the encode to the CRTC) for A/B testing
++static const bool s_planeEncode = environmentVariableBoolValue("KWIN_HDRTEST_PLANE_ENCODE").value_or(true);
++
++static bool isScanoutDeviceCompatible(OutputLayer *layer, const DmaBufAttributes &attrs)
++{
++    const auto compatibleDevice = GpuManager::self()->compatibleRenderDevice(layer->scanoutDevice());
++    return attrs.device == layer->scanoutDevice()->deviceId()
++        || (compatibleDevice && attrs.device == compatibleDevice->deviceId());
++}
++
++static ColorPipeline::InputType bufferInputType(const DmaBufAttributes &attrs)
++{
++    const auto info = FormatInfo::get(attrs.format);
++    return info && info->floatingPoint ? ColorPipeline::InputType::FloatingPoint : ColorPipeline::InputType::FixedPoint;
++}
++
+ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput, BackendOutput *backendOutput, const std::shared_ptr<OutputFrame> &frame)
+ {
+     if (!view->isVisible() || !view->layer()->scanoutDevice()) {
+@@ -811,7 +827,14 @@ std::pair<QList<Compositor::LayerData>, std::expected<void, OutputError>> Compos
+         SurfaceItem *const candidate = view->layer()->scanoutDevice() ? view->scanoutCandidate() : nullptr;
+         // note that layerBlendingColor may already be an intermediate from the last frame's offload
+         const auto baseBlend = backendOutput->blendingColor();
+-        if (candidate && !ColorPipeline::create(candidate->colorDescription(), baseBlend, candidate->renderingIntent(), ColorPipeline::InputType::FixedPoint).isIdentity()) {
++        // MR !10567: only move the encode to post blending if the plane can't do the whole pipeline,
++        // as that replaces precise plane curves with the uniform CRTC GAMMA_LUT (black crush on amdgpu)
++        const auto buffer = candidate ? candidate->buffer() : nullptr;
++        const auto attrs = buffer ? buffer->dmabufAttributes() : nullptr;
++        const auto basePipeline = attrs && isScanoutDeviceCompatible(view->layer(), *attrs)
++            ? ColorPipeline::create(candidate->colorDescription(), baseBlend, candidate->renderingIntent(), bufferInputType(*attrs))
++            : ColorPipeline{};
++        if (!basePipeline.isIdentity() && (!s_planeEncode || !view->layer()->supportsColorPipeline(basePipeline))) {
+             const auto linearBlend = baseBlend->withTransferFunction(TransferFunction(TransferFunction::linear, 0, baseBlend->transferFunction().maxLuminance));
+             // the output merges this before its own post blending color management, so that the
+             // shared blend space encode cancels and the panel OETF ends up after blending
+diff --git a/src/core/colorpipeline.cpp b/src/core/colorpipeline.cpp
+index 5a833e1..beb48ab 100644
+--- a/src/core/colorpipeline.cpp
++++ b/src/core/colorpipeline.cpp
+@@ -23,6 +23,14 @@ ValueRange ValueRange::operator*(double mult) const
+ }
+ 
+ static bool s_disableTonemapping = qEnvironmentVariableIntValue("KWIN_DISABLE_TONEMAPPING") == 1;
++// hdrtest: KWIN_HDRTEST_PLANE_ENCODE=curve (the default) clamps after the inverse transfer function
++// instead of before it. The result is the same (the transfer functions are monotonic), but a lone
++// inverse transfer function can go on a fixed-function hardware curve (amdgpu op "Gamma 2.2 Inverse"),
++// whereas clamp + curve forces a uniform 1D LUT that crushes shadows. =1 / =lut keeps the stock order.
++static const bool s_clampAfterEncode = [] {
++    const QByteArray value = qgetenv("KWIN_HDRTEST_PLANE_ENCODE");
++    return value.isEmpty() || value == "curve";
++}();
+ 
+ static ValueRange getValueRange(std::initializer_list<QVector3D> &&vectors)
+ {
+@@ -101,6 +109,7 @@ ColorPipeline ColorPipeline::create(const std::shared_ptr<ColorDescription> &fro
+     // the gamut though, only the luminance of white is relevant
+     const double maxWhiteLuminance = std::max({white.x(), white.y(), white.z()});
+     constexpr double eta = 1.001;
++    std::optional<ValueRange> clampRange;
+     if (!s_disableTonemapping && maxWhiteLuminance > maxOutputLuminance * eta && intent == RenderingIntent::Perceptual) {
+         ret.addTonemapper(to->containerColorimetry(), to->referenceLuminance(), maxWhiteLuminance, maxOutputLuminance);
+         // if values outside of [0; 1] are possible, we must clamp
+@@ -108,13 +117,24 @@ ColorPipeline ColorPipeline::create(const std::shared_ptr<ColorDescription> &fro
+                || from->range() == EncodingRange::Limited
+                || maxLum < from->transferFunction().maxLuminance
+                || matrixOutputRange.max > maxOutputLuminance * eta) {
+-        ret.addClamp(ValueRange{
++        clampRange = ValueRange{
+             .min = std::max(matrixOutputRange.min, to->minLuminance()),
+             .max = std::min(matrixOutputRange.max, maxOutputLuminance),
+-        });
++        };
+     }
+ 
+-    ret.addInverseTransferFunction(to->transferFunction(), to->transferFunction().type == TransferFunction::linear ? ColorspaceType::LinearRGB : ColorspaceType::NonLinearRGB);
++    const TransferFunction &toTf = to->transferFunction();
++    const bool clampAfter = clampRange && s_clampAfterEncode && toTf.type != TransferFunction::linear;
++    if (clampRange && !clampAfter) {
++        ret.addClamp(*clampRange);
++    }
++    ret.addInverseTransferFunction(toTf, toTf.type == TransferFunction::linear ? ColorspaceType::LinearRGB : ColorspaceType::NonLinearRGB);
++    if (clampAfter) {
++        ret.addClamp(ValueRange{
++            .min = toTf.whiteNitsToEncoded(clampRange->min),
++            .max = toTf.whiteNitsToEncoded(clampRange->max),
++        });
++    }
+     return ret;
+ }
+ 
+diff --git a/src/core/outputlayer.cpp b/src/core/outputlayer.cpp
+index 4c6e719..9f10287 100644
+--- a/src/core/outputlayer.cpp
++++ b/src/core/outputlayer.cpp
+@@ -113,6 +113,11 @@ bool OutputLayer::earlyScanoutChecks()
+     return false;
+ }
+ 
++bool OutputLayer::supportsColorPipeline(const ColorPipeline &pipeline) const
++{
++    return pipeline.isIdentity();
++}
++
+ bool OutputLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame)
+ {
+     return false;
+diff --git a/src/core/outputlayer.h b/src/core/outputlayer.h
+index c4ecad8..d7105a2 100644
+--- a/src/core/outputlayer.h
++++ b/src/core/outputlayer.h
+@@ -104,6 +104,10 @@ public:
+      * This can include checking things like color operations or offload transforms
+      */
+     virtual bool earlyScanoutChecks();
++    /**
++     * Returns whether this layer can and should apply the given color pipeline in hardware, for example for direct scanout
++     */
++    virtual bool supportsColorPipeline(const ColorPipeline &pipeline) const;
+     /**
+      * Attempts to import the buffer for direct scanout
+      */
