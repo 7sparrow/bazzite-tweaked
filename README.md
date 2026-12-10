@@ -51,6 +51,8 @@ Adding a patch for a new version: put it in `patches/<pkg>/<new version>/`.
    `sudo ~/kwin-direct-scanout/uninstall.sh` (local amdgpu service + initramfs args),
    `rm ~/.config/environment.d/70-kwin-color-pipeline.conf`,
    `flatpak override --user --reset org.freedesktop.Piper`, `flatpak uninstall --user io.mpv.Mpv` (optional).
-3. `rpm-ostree reset` (drop layered packages; the image has them) then
+3. Local EDID setup is in the image now (file, initramfs, karg via kargs.d): after the rebase
+   `rpm-ostree initramfs --disable` and delete the local EDID kargs (`drm.edid_firmware=...`, `firmware_class.path=/etc/firmware`).
+4. `rpm-ostree reset` (drop layered packages; the image has them) then
    `rpm-ostree rebase ostree-unverified-registry:ghcr.io/<owner>/bazzite-tweaked:stable` and reboot.
-4. Back to Bazzite: `rpm-ostree rebase ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable`.
+5. Back to Bazzite: `rpm-ostree rebase ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable`.

@@ -1,0 +1,4 @@
+# bazzite-tweaked: custom EDID for DP-1 (wider VRR range). Serial number blanked.
+# The file is /usr/lib/firmware/edid/edid.bin, also in the initramfs (90-edid.conf).
+kargs = ["drm.edid_firmware=DP-1:edid/edid.bin"]
+match-architectures = ["x86_64"]

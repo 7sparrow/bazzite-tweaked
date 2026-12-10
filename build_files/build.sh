@@ -122,7 +122,9 @@ dracut --no-hostonly --kver "$KVER" --reproducible --zstd -v --add ostree \
 chmod 0600 "/usr/lib/modules/$KVER/initramfs.img"
 lsinitrd "/usr/lib/modules/$KVER/initramfs.img" > /tmp/initrd.list
 grep -q "kwin-direct-scanout/$KVER/amdgpu.ko" /tmp/initrd.list || { echo "amdgpu.ko not in initramfs"; exit 1; }
-if grep -q "firmware/edid/edid.bin" /tmp/initrd.list; then ok "Custom EDID" "in initramfs"; else warn "Custom EDID" "not found in initramfs"; fi
+if grep -q "firmware/edid/edid.bin" /tmp/initrd.list && grep -q 'drm.edid_firmware=DP-1:edid/edid.bin' /usr/lib/bootc/kargs.d/20-bazzite-tweaked-edid.toml; then
+  ok "Custom EDID" "edid.bin in initramfs + karg drm.edid_firmware=DP-1:edid/edid.bin (kargs.d)"
+else warn "Custom EDID" "edid.bin or its kernel argument missing"; fi
 
 step "Builder drift"
 drift=$(cat "$OUT"/kwin/DRIFT "$OUT"/mpv/DRIFT "$OUT"/llayer/DRIFT "$OUT"/amdgpu/*/DRIFT 2>/dev/null | sort -u | tr '\n' ';' || true)
