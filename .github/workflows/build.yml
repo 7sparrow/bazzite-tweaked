@@ -111,7 +111,13 @@ jobs:
         id: mpvbuild
         if: steps.mpv.outputs.cache-hit != 'true'
         run: |
-          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-rpm.sh mpv /src/out/mpv skip /src/out/upstream-mpv.json \
+          # mpv needs mesa-libGLU-devel. GLU is not Mesa, but Bazzite's "exclude=mesa-*" (which protects its Terra Mesa)
+          # blocks it too: add exactly the -devel of the GLU Bazzite already ships, and stop if any real Mesa package moves.
+          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} bash -c '
+            set -e; before=$(rpm -qa "mesa-*" | grep -v -i glu | sort)
+            dnf5 -y -q --setopt=disable_excludes=* install "mesa-libGLU-devel-$(rpm -q --qf "%{VERSION}-%{RELEASE}" mesa-libGLU)"
+            [ "$before" = "$(rpm -qa "mesa-*" | grep -v -i glu | sort)" ] || { echo "Mesa changed while adding GLU headers"; exit 1; }
+            exec /src/scripts/build-rpm.sh mpv /src/out/mpv skip /src/out/upstream-mpv.json' \
             || { echo "::warning::patched mpv failed to build for ${{ steps.base.outputs.mpv }}: image gets stock mpv"; rm -f out/mpv/*.rpm out/mpv/BUILT; }
 
       # --- amdgpu (required) ---
