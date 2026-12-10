@@ -34,3 +34,8 @@ gnome-boxes
 kcron
 openssl3-libs.i686
 wlogout
+# --- Klutch (vendor/klutch) runtime ---
+python3-pyqt6
+python3-evdev
+python3-jeepney
+python3-pillow

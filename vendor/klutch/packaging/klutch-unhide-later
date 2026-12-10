@@ -1,0 +1,11 @@
+#!/bin/sh
+# Give the G7 back to Steam a few seconds after Klutch stops, not at once: on a restart the new Klutch cancels this
+# (pad_hider.PadHider.listen stops the timer), so Steam never gets a moment to grab the real pad in between.
+# Run by Klutch when it stops and by klutch.service's ExecStopPost (crash). Without a user systemd (Klutch started
+# by hand outside a session bus): unhide at once, as before.
+H=/usr/local/libexec/klutch-pad
+[ -x "$H" ] || exit 0
+systemctl --user is-active -q klutch-unhide-later.timer 2>/dev/null && exit 0     # already scheduled
+systemd-run --user --quiet --collect --unit=klutch-unhide-later --on-active=4 \
+    /usr/bin/sudo -n "$H" unhide 2>/dev/null && exit 0
+exec /usr/bin/sudo -n "$H" unhide

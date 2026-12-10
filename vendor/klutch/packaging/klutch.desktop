@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Klutch
+GenericName=Input Remapper
+Comment=Remap controller, keyboard and mouse
+Exec=@KLUTCH_DIR@/ui/run.sh
+Icon=klutch
+Categories=Utility;Settings;HardwareSettings;
+Keywords=remap;controller;gamepad;keyboard;mouse;
+Actions=pause;restart;log;
+
+[Desktop Action pause]
+Name=Pause / Resume remapping
+Exec=systemctl --user kill -s USR1 klutch.service
+
+[Desktop Action restart]
+Name=Restart remapper
+Exec=systemctl --user restart klutch.service
+
+[Desktop Action log]
+Name=Show remapper log
+Exec=konsole -e journalctl --user -fu klutch

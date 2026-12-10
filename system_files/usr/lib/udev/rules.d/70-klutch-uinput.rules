@@ -1,0 +1,3 @@
+# Klutch: lets the logged-in user write /dev/uinput (Klutch's virtual keyboard, mouse and fallback controller), the
+# same way 70-klutch-uhid.rules does for /dev/uhid. Many distros already do this; then it changes nothing.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

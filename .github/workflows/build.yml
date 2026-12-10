@@ -80,6 +80,7 @@ jobs:
             echo "kver=$(q '%{VERSION}-%{RELEASE}.%{ARCH}' kernel)"
             echo "kwin=$(q '%{VERSION}-%{RELEASE}' kwin)"
             echo "qt=$(q '%{VERSION}-%{RELEASE}' qt6-qtbase)"
+            echo "plasma=$(q '%{VERSION}-%{RELEASE}' plasma-workspace)"
             echo "mpv=$(podman run --rm $base dnf5 -q repoquery --latest-limit 1 --arch x86_64 --qf '%{version}-%{release}\n' mpv | tail -1)"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -123,6 +124,35 @@ jobs:
         id: amdgpubuild
         if: steps.amdgpu.outputs.cache-hit != 'true'
         run: podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-amdgpu-in-base.sh /src/out/amdgpu
+
+      # --- xpad-g7: latest paroj/xpad + GameSir G7 Pro 8K changes (optional: stock xpad if not needed / conflict) ---
+      - name: xpad upstream commit
+        id: xpadrev
+        run: echo "sha=$(git ls-remote https://github.com/paroj/xpad refs/heads/master | cut -f1)" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: xpad
+        with:
+          path: out/xpad
+          key: xpad-${{ steps.xpadrev.outputs.sha }}-${{ steps.base.outputs.kver }}-${{ hashFiles('vendor/xpad-g7/**', 'scripts/build-xpad-in-base.sh', 'scripts/builder-lib.sh') }}
+      - name: Build xpad-g7
+        id: xpadbuild
+        if: steps.xpad.outputs.cache-hit != 'true'
+        run: |
+          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-xpad-in-base.sh ${{ steps.xpadrev.outputs.sha }} /src/out/xpad \
+            || { echo "::warning::xpad-g7 failed to build: stock xpad"; rm -rf out/xpad; }
+
+      # --- kstacks widget, against the image's exact Plasma (optional) ---
+      - uses: actions/cache@v4
+        id: kstacks
+        with:
+          path: out/kstacks
+          key: kstacks-${{ steps.base.outputs.plasma }}-qt${{ steps.base.outputs.qt }}-${{ hashFiles('vendor/kstacks/**', 'scripts/build-kstacks.sh', 'scripts/builder-lib.sh') }}
+      - name: Build kstacks
+        id: kstacksbuild
+        if: steps.kstacks.outputs.cache-hit != 'true'
+        run: |
+          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-kstacks.sh /src/out/kstacks \
+            || { echo "::warning::kstacks failed to build for Plasma ${{ steps.base.outputs.plasma }}"; rm -rf out/kstacks; }
 
       # --- low_latency_layer from the author's repo (optional, opt-in layer) ---
       - name: low_latency_layer upstream commit
@@ -196,6 +226,8 @@ jobs:
             echo "| amdgpu | kernel ${{ steps.base.outputs.kver }} | $(c '${{ steps.amdgpu.outputs.cache-hit }}') |"
             echo "| low_latency_layer | upstream ${{ steps.llrev.outputs.sha }} | $(c '${{ steps.llayer.outputs.cache-hit }}') |"
             echo "| lsfg-vk | ${{ steps.lsfgrev.outputs.file }} | $(c '${{ steps.lsfg.outputs.cache-hit }}') |"
+            echo "| xpad-g7 | paroj/xpad ${{ steps.xpadrev.outputs.sha }} | $(c '${{ steps.xpad.outputs.cache-hit }}') |"
+            echo "| kstacks | Plasma ${{ steps.base.outputs.plasma }} | $(c '${{ steps.kstacks.outputs.cache-hit }}') |"
             echo
             if [ -s report.md ]; then cat report.md; else echo "No image recap: the build stopped before the image was finished. Look for the red step above."; fi
           } >> "$GITHUB_STEP_SUMMARY"
@@ -214,10 +246,14 @@ jobs:
           KVER: ${{ steps.base.outputs.kver }}
           LLSHA: ${{ steps.llrev.outputs.sha }}
           LSFG: ${{ steps.lsfgrev.outputs.file }}
+          XPAD: ${{ steps.xpadrev.outputs.sha }}
+          PLASMA: ${{ steps.base.outputs.plasma }}
           OUTCOME_PULL_BASE: ${{ steps.base.outcome }}
           OUTCOME_KWIN_BUILD: ${{ steps.kwinbuild.outcome }}
           OUTCOME_MPV_BUILD: ${{ steps.mpvbuild.outcome }}
           OUTCOME_AMDGPU_BUILD: ${{ steps.amdgpubuild.outcome }}
+          OUTCOME_XPAD_BUILD: ${{ steps.xpadbuild.outcome }}
+          OUTCOME_KSTACKS_BUILD: ${{ steps.kstacksbuild.outcome }}
           OUTCOME_IMAGE_BUILD: ${{ steps.image.outcome }}
           OUTCOME_PUSH: ${{ steps.push.outcome }}
         run: |

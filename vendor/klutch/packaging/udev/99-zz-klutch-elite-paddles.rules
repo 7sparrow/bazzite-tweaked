@@ -1,0 +1,7 @@
+# Klutch: makes a controller's 4 extra buttons work as PADDLES on Klutch's virtual Xbox Elite 2 (klutch/uhid_pad.py).
+# How: the raw HID node (hidraw) of Klutch's uhid pads marked phys "klutch-hidraw-hidden" is made root-only, so Steam
+# can't read the pad raw with its own Elite driver (which ignores the paddles) and uses the normal Linux input node
+# instead (extras = paddle buttons, rumble via the kernel's hid-microsoft). Without it the pad works, the paddles don't.
+# Only marked pads are touched. Runs last (99-zz) to win over other rules that open hidraw up (MODE 0666); setfacl
+# drops the uaccess ACL.
+ACTION!="remove", KERNEL=="hidraw*", DEVPATH=="/devices/virtual/misc/uhid/*", PROGRAM="/usr/bin/grep -qx HID_PHYS=klutch-hidraw-hidden /sys%p/device/uevent", MODE="0600", TAG-="uaccess", RUN+="/usr/bin/setfacl -b $env{DEVNAME}"

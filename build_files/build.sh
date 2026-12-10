@@ -78,6 +78,32 @@ install_items+=" /usr/lib/modprobe.d/kwin-direct-scanout.conf /usr/libexec/kwin-
 EOC
 ok "amdgpu COLOR_PIPELINE" "built for kernel $KVER (stock with karg kwin_direct_scanout=off)"
 
+step "xpad-g7 (GameSir G7 Pro 8K paddles, latest paroj/xpad)"
+if [ -f "$OUT/xpad/$KVER/xpad.ko" ]; then
+  install -Dm644 "$OUT/xpad/$KVER/xpad.ko" "/usr/lib/modules/$KVER/updates/xpad.ko"
+  depmod -a "$KVER"
+  modinfo -k "$KVER" -n xpad | grep -q updates/xpad.ko || { echo "depmod does not prefer our xpad"; exit 1; }
+  ok "xpad-g7" "$(built "$OUT/xpad")"
+elif [ -f "$OUT/xpad/STOCK" ]; then
+  if grep -q upstream "$OUT/xpad/STOCK"; then row "xpad-g7" "🎉 stock (G7 support upstream)" "$(cat "$OUT/xpad/STOCK")"
+  else skip "xpad-g7" "$(cat "$OUT/xpad/STOCK"): stock xpad (no paddles)"; fi
+else
+  skip "xpad-g7" "build failed: stock xpad (no paddles)"
+fi
+patch_rows "$OUT/xpad" xpad
+
+step "kstacks (Icons-only Task Manager with Stacks)"
+if [ -f "$OUT/kstacks/BUILT" ]; then
+  cp -a "$OUT/kstacks/root/." /
+  ok "kstacks" "$(built "$OUT/kstacks")"
+else
+  skip "kstacks" "build failed against this Plasma: widget missing (panel shows a placeholder; pick the stock task manager or wait for a fix)"
+fi
+
+step "Big Picture Display (KWin script)"
+[ -f /usr/share/kwin/scripts/bigpicture-display/contents/ui/main.qml ] || { echo "bigpicture script missing"; exit 1; }
+ok "Big Picture Display" "KWin script in /usr/share/kwin/scripts (enable/disable: System Settings > Window Management > KWin Scripts)"
+
 step "Packages"
 mapfile -t PKGS < <(sed -e 's/#.*//' -e '/^\s*$/d' /ctx/build_files/packages.txt)
 dnf5 -y install "${PKGS[@]}"
@@ -107,6 +133,26 @@ else
   skip "lsfg-vk" "download failed: not installed"
 fi
 
+step "Klutch (input remapper, vendor/klutch)"
+KL=/usr/share/klutch
+mkdir -p "$KL"; cp -a /ctx/vendor/klutch/. "$KL/"
+# image layout: the root helper lives in /usr/libexec (/usr/local is not part of an image)
+install -m 755 "$KL/packaging/klutch-pad" /usr/libexec/klutch-pad
+sed -i 's#/usr/local/libexec/klutch-pad#/usr/libexec/klutch-pad#g' "$KL/klutch/pad_hider.py" "$KL/packaging/klutch-unhide-later" \
+  "$KL/packaging/udev/71-klutch-hide-pad.rules" "$KL/packaging/klutch-pad"
+for r in 70-klutch-uhid 71-klutch-hide-pad 99-zz-klutch-elite-paddles; do
+  install -m 644 "$KL/packaging/udev/$r.rules" "/usr/lib/udev/rules.d/$r.rules"
+done
+echo uhid > /usr/lib/modules-load.d/klutch-uhid.conf
+# show/hide the pad without a password: any admin (wheel) account, no user names baked in
+printf '# Klutch: show/hide the controller from Steam without a password prompt (admins only).\n%%wheel ALL=(root) NOPASSWD: /usr/libexec/klutch-pad hide, /usr/libexec/klutch-pad unhide\n' > /etc/sudoers.d/klutch
+chmod 440 /etc/sudoers.d/klutch; visudo -cf /etc/sudoers.d/klutch
+sed -e "s#@KLUTCH_DIR@#$KL#g" "$KL/packaging/klutch.service" > /usr/lib/systemd/user/klutch.service
+sed -e "s#@KLUTCH_DIR@#$KL#g" "$KL/packaging/klutch.desktop" > /usr/share/applications/klutch.desktop
+install -Dm644 "$KL/packaging/klutch.svg" /usr/share/icons/hicolor/scalable/apps/klutch.svg
+python3 -c "import PyQt6.QtQml, PyQt6.QtSvg, evdev, jeepney, PIL" && python3 -m py_compile "$KL"/klutch/*.py
+ok "Klutch" "/usr/share/klutch (start: app menu or systemctl --user enable --now klutch); helper /usr/libexec/klutch-pad, sudo rule for %wheel"
+
 step "Piper patch (applied on the PC to the Flathub Piper, see piper-patch)"
 mkdir -p "$S/patches"; cp -r /ctx/patches/piper "$S/patches/"
 systemctl enable bazzite-tweaked-piper.path bazzite-tweaked-piper.service
@@ -131,7 +177,7 @@ if grep -q "firmware/edid/edid.bin" /tmp/initrd.list && grep -q 'drm.edid_firmwa
 else warn "Custom EDID" "edid.bin or its kernel argument missing"; fi
 
 step "Builder drift"
-drift=$(cat "$OUT"/kwin/DRIFT "$OUT"/mpv/DRIFT "$OUT"/llayer/DRIFT "$OUT"/amdgpu/*/DRIFT 2>/dev/null | sort -u | tr '\n' ';' || true)
+drift=$(cat "$OUT"/kwin/DRIFT "$OUT"/mpv/DRIFT "$OUT"/llayer/DRIFT "$OUT"/amdgpu/*/DRIFT "$OUT"/xpad/DRIFT "$OUT"/kstacks/DRIFT 2>/dev/null | sort -u | tr '\n' ';' || true)
 if [ -n "$drift" ]; then warn "Build environment" "no exact -devel match for some non-critical libs, compiled against newer: $drift"
 else ok "Build environment" "everything compiled against the exact package versions of this Bazzite base"; fi
 

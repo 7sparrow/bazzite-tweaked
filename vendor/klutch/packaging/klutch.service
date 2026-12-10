@@ -1,0 +1,20 @@
+# Klutch's remapper as a systemd user service. install.sh fills in where Klutch's source folder is.
+# Start/stop: systemctl --user start|stop klutch. Log: journalctl --user -fu klutch.
+# Not started at login unless you turn on Defaults > Run at startup (or: systemctl --user enable klutch)
+[Unit]
+Description=Klutch input remapper
+After=graphical-session.target
+
+[Service]
+WorkingDirectory=@KLUTCH_DIR@
+ExecStart=/usr/bin/python3 -s -m klutch --service
+Environment=PYTHONUNBUFFERED=1
+SyslogIdentifier=klutch
+Restart=on-failure
+RestartSec=3
+# If Klutch dies without cleaning up, give a pad it hid from Steam back after a few seconds (a restart cancels
+# it; no-op when that isn't installed/used)
+ExecStopPost=-@KLUTCH_DIR@/packaging/klutch-unhide-later
+
+[Install]
+WantedBy=graphical-session.target

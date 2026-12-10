@@ -46,7 +46,7 @@ def fetch(tag):
 
 def patch_lines(st, prev, html):
     out = []
-    for pkg, label in (("kwin", "KWin"), ("mpv", "mpv")):
+    for pkg, label in (("kwin", "KWin"), ("mpv", "mpv"), ("xpad", "xpad-g7")):
         old = {p["patch"]: p["status"] for p in (prev or {}).get(pkg, {}).get("patches", [])}
         for p in st.get(pkg, {}).get("patches", []):
             changed = prev is not None and old.get(p["patch"]) not in (None, p["status"])
@@ -70,7 +70,7 @@ def summary(st, prev, html=True):
               if pv.get(k) and v.get(k) and pv.get(k) != v.get(k)]
         if ch:
             lines.append("Changed: " + "; ".join(ch))
-    for pkg, label in (("kwin", "KWin"), ("mpv", "mpv")):
+    for pkg, label in (("kwin", "KWin"), ("mpv", "mpv"), ("xpad", "xpad-g7")):
         stock = st.get(pkg, {}).get("stock")
         if stock and "already upstream" in stock:
             lines.append(f"🎉 {label}: all our patches are upstream now — stock {label} is used")
@@ -79,7 +79,7 @@ def summary(st, prev, html=True):
     lines += patch_lines(st, prev, html)
     if st.get("result") != "success":
         lines.append("Failed at: " + (", ".join(st.get("failed_steps") or []) or str(st.get("result"))))
-    other = [w for w in st.get("warnings", []) if not w.startswith(("KWin patch", "mpv patch"))]
+    other = [w for w in st.get("warnings", []) if not w.startswith(("KWin patch", "mpv patch", "xpad patch"))]
     lines += ["⚠️ " + w for w in other[:4]]
     if st.get("result") == "success" and len(lines) == 1:
         lines.append("All patches applied, nothing needs attention.")
@@ -106,10 +106,12 @@ def label(st, pkg, patch):
         return f"bug {ref[4:]} fix"
     if ref.startswith("gh:"):
         return f"PR #{ref.split('#')[-1]}"
+    if patch == "g7-paddles":
+        return "G7 paddles"
     return patch.split("-", 1)[-1] if patch[:2].isdigit() else patch
 
 
-NAMES = {"kwin": "KWin", "mpv": "mpv", "kernel": "kernel", "lsfg_vk": "lsfg-vk", "low_latency_layer": "low-latency layer"}
+NAMES = {"kwin": "KWin", "mpv": "mpv", "xpad": "xpad-g7", "plasma": "Plasma", "kernel": "kernel", "lsfg_vk": "lsfg-vk", "low_latency_layer": "low-latency layer"}
 
 
 def compact(st, prev):
@@ -122,7 +124,7 @@ def compact(st, prev):
     if st.get("result") == "failure":
         lines.append("❌ Stopped at <b>" + (", ".join(s.replace("_", " ") for s in st.get("failed_steps") or []) or "?")
                      + "</b> — you stay on your current image")
-    for pkg in ("kwin", "mpv"):
+    for pkg in ("kwin", "mpv", "xpad"):
         name = NAMES[pkg]
         stock = st.get(pkg, {}).get("stock", "")
         if stock and "already upstream" in stock:
@@ -133,11 +135,12 @@ def compact(st, prev):
             if p["status"] == "upstream" and not (stock and "already upstream" in stock):
                 lines.append(f"🎉 {name} {lb} is upstream now — our patch dropped")
             elif p["status"] == "conflict":
-                lines.append(f"❌ {name} {lb} needs re-porting for {short(v.get(pkg))}"
-                             + (" — stock {} used".format(name) if pkg == "mpv" else ""))
+                ver = short(v.get(pkg)) if pkg != "xpad" else "xpad " + str(v.get("xpad"))[:7]
+                lines.append(f"❌ {name} {lb} needs re-porting for {ver}"
+                             + (" — stock {} used".format("mpv" if pkg == "mpv" else "xpad, no paddles") if pkg in ("mpv", "xpad") else ""))
             elif p["status"] == "applied" and was and was != "applied":
                 lines.append(f"✅ {name} {lb} applies again")
-    other = [w for w in st.get("warnings", []) if not w.startswith(("KWin patch", "mpv patch"))]
+    other = [w for w in st.get("warnings", []) if not w.startswith(("KWin patch", "mpv patch", "xpad patch"))]
     if other:
         lines.append(f"⚠️ {len(other)} other warning{'s' if len(other) > 1 else ''} — see build")
     if len(lines) == 1 and st.get("result") == "success":
@@ -188,7 +191,7 @@ def main():
     if st.get("result") == "cancelled":
         return
     bad = st.get("result") != "success" or any(
-        p["status"] == "conflict" for k in ("kwin", "mpv") for p in st.get(k, {}).get("patches", []))
+        p["status"] == "conflict" for k in ("kwin", "mpv", "xpad") for p in st.get(k, {}).get("patches", []))
     body = "\n".join(compact(st, prev if prev and prev.get("run_id") != st.get("run_id") else None))
     print(title(st))
     print(body)

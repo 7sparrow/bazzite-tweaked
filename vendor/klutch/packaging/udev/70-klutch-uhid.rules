@@ -1,0 +1,3 @@
+# Klutch: lets the logged-in user create virtual HID devices (/dev/uhid), the way uinput already allows. Klutch's
+# virtual controller is a uhid device (klutch/uhid_pad.py).
+KERNEL=="uhid", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uhid"

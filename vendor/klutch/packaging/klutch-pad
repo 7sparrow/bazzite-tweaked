@@ -1,0 +1,149 @@
+#!/usr/bin/python3 -I
+"""Klutch's root helper for "Hide controller from Steam". Installed by install-root.sh to /usr/local/libexec/klutch-pad.
+
+Steam (and games) open every gamepad the logged-in user can open. While Klutch has grabbed the GameSir G7 Pro 8K,
+the real pad sends them nothing, so it has to be hidden from them; Klutch's virtual Elite 2 is the only pad they see.
+Klutch runs as the same user as Steam, so it can't open a hidden node itself: this helper (run as root) opens the
+node and hands the open file to the running Klutch over its socket ($XDG_RUNTIME_DIR/klutch/pad.sock).
+
+    klutch-pad udev <event2|js0>   from 71-klutch-hide-pad.rules, when the pad's node appears (or changes). Asks Klutch;
+                                   for an event node also hands it the opened node. Exit 0 = hide it, 1 = leave it.
+    klutch-pad hide                Klutch started (or the setting was turned on) while the pad was already there:
+                                   re-run the rule for the pad's nodes, then tell Steam they're gone.
+    klutch-pad unhide              Klutch stopped (or the setting was turned off): re-add the nodes; with Klutch saying
+                                   no, udev gives them their normal permissions back and Steam picks the pad up again.
+
+Safe by default: any failure (Klutch not running, setting off, socket missing, timeout) means "don't hide", which is
+exactly how things are without this helper. Only the G7's gamepad nodes (3537:10b7 cable, 3537:10b9 dongle) are ever
+touched, and only for the user logged in on seat0 (the one udev would give the pad to anyway).
+"""
+import array
+import os
+import re
+import socket
+import subprocess
+import sys
+import syslog
+
+PADS = {("3537", "10b7"), ("3537", "10b9")}     # GameSir G7 Pro 8K on the cable / on its 2.4 GHz dongle
+TIMEOUT = 1.0                                   # seconds to wait for Klutch's answer
+
+
+def log(msg):
+    syslog.openlog("klutch-pad")
+    syslog.syslog(msg)
+
+
+def seat_user():
+    """uid of the user active on seat0 (the one udev's uaccess would give the pad to), or None."""
+    try:
+        with open("/run/systemd/seats/seat0") as f:
+            for line in f:
+                if line.startswith("ACTIVE_UID="):
+                    return int(line.split("=", 1)[1])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def ask_klutch(node, fd=None):
+    """Ask the running Klutch whether it wants this node hidden; an event node's open file goes along. True = hide."""
+    uid = seat_user()
+    if uid is None:
+        return False
+    path = f"/run/user/{uid}/klutch/pad.sock"
+    try:
+        if os.lstat(path).st_uid != uid:
+            return False
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        s.settimeout(TIMEOUT)
+        s.connect(path)
+        # the other end must really be that user's process (Klutch), not something else listening there
+        creds = s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        if int.from_bytes(creds[4:8], sys.byteorder) != uid:
+            return False
+        msg = f"{'offer' if fd is not None else 'ask'} {node}".encode()
+        anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [fd]))] if fd is not None else []
+        s.sendmsg([msg], anc)
+        return s.recv(16) == b"yes"
+    except OSError:
+        return False   # Klutch isn't running / listening: leave the pad alone
+
+
+def gamepad_nodes():
+    """[(name, sys path)] of the G7's gamepad nodes present now: event and js nodes of an input device that has a js."""
+    out = []
+    for inp in os.listdir("/sys/class/input"):
+        if not inp.startswith("input"):
+            continue
+        d = f"/sys/class/input/{inp}"
+        try:
+            with open(f"{d}/id/vendor") as f:
+                vendor = f.read().strip()
+            with open(f"{d}/id/product") as f:
+                product = f.read().strip()
+            kids = [k for k in os.listdir(d) if re.fullmatch(r"(event|js)\d+", k)]
+        except OSError:
+            continue
+        if (vendor, product) in PADS and any(k.startswith("js") for k in kids):
+            out += [(k, f"/sys/class/input/{k}") for k in kids]
+    return out
+
+
+def hidden(node):
+    """Whether the rule has made this node root-only."""
+    try:
+        st = os.stat(f"/dev/input/{node}")
+    except OSError:
+        return False
+    return st.st_gid == 0 and st.st_mode & 0o077 == 0
+
+
+def trigger(action, syspath):
+    subprocess.run(["/usr/bin/udevadm", "trigger", f"--action={action}", "--settle", syspath],
+                   check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def main(argv):
+    if len(argv) == 3 and argv[1] == "udev":
+        node = argv[2]
+        if not re.fullmatch(r"(event|js)\d+", node):
+            return 1
+        if node.startswith("js"):
+            return 0 if ask_klutch(node) else 1
+        try:
+            fd = os.open(f"/dev/input/{node}", os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError as err:
+            log(f"{node}: can't open ({err.strerror}); not hidden")
+            return 1
+        try:
+            yes = ask_klutch(node, fd)
+        finally:
+            os.close(fd)   # Klutch has its own copy if it took it
+        if yes:
+            log(f"{node}: handed to Klutch and hidden from Steam")
+        return 0 if yes else 1
+
+    if len(argv) == 2 and argv[1] == "hide":
+        for node, syspath in gamepad_nodes():
+            if hidden(node):
+                continue
+            trigger("change", syspath)                      # the rule asks Klutch and hides the node if it says yes
+            if hidden(node):                                # make Steam/SDL let go of the copy they already hold
+                trigger("remove", syspath)
+                log(f"{node}: hidden from Steam")
+        return 0
+
+    if len(argv) == 2 and argv[1] == "unhide":
+        for node, syspath in gamepad_nodes():
+            if hidden(node):
+                trigger("add", syspath)                     # Klutch says no (stopped / setting off): normal permissions
+                log(f"{node}: shown to Steam again" if not hidden(node) else f"{node}: still hidden (Klutch wants it)")
+        return 0
+
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

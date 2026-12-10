@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "bazzite-tweaked"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Opens Steam Big Picture, and games launched from it, on HDMI-A-1 with audio through that display. Disable to go back to Steam's normal behaviour.",
+        "EnabledByDefault": false,
+        "Icon": "input-gamepad",
+        "Id": "bigpicture-display",
+        "License": "GPL-3.0-or-later",
+        "Name": "Big Picture Display",
+        "Version": "2.5"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

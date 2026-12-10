@@ -8,6 +8,7 @@ COPY system_files/ /
 RUN --mount=type=bind,source=build_files,target=/ctx/build_files \
     --mount=type=bind,source=patches,target=/ctx/patches \
     --mount=type=bind,source=out,target=/ctx/out \
+    --mount=type=bind,source=vendor,target=/ctx/vendor \
     --mount=type=tmpfs,target=/tmp \
     /ctx/build_files/build.sh
 

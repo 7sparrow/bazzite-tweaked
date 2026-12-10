@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Klutch: amber bolt on a dark tile, with a thin clutch ring behind it -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2d2e33"/>
+      <stop offset="1" stop-color="#1b1c1e"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd06b"/>
+      <stop offset="1" stop-color="#e89a1c"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#tile)"/>
+  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="25.25" fill="none" stroke="#f0b23e" stroke-opacity="0.35" stroke-width="1.5"/>
+  <circle cx="64" cy="64" r="38" fill="none" stroke="#f0b23e" stroke-opacity="0.28" stroke-width="5"/>
+  <circle cx="64" cy="64" r="38" fill="none" stroke="#f0b23e" stroke-opacity="0.55" stroke-width="5"
+          stroke-dasharray="14 10" stroke-linecap="round"/>
+  <path d="M71 18 L38 70 L60 70 L52 110 L90 54 L67 54 Z" fill="url(#bolt)" stroke="#1b1c1e" stroke-width="3"
+        stroke-linejoin="round"/>
+</svg>

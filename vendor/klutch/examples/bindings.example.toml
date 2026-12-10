@@ -1,0 +1,104 @@
+# Klutch bindings: an example with every setting. Copied to ~/.config/klutch/bindings.toml by packaging/install.sh.
+# The Klutch window writes this file for you; you can also edit it by hand. The running remapper reloads it on save,
+# and a mistake keeps the last good bindings (the log says what's wrong).
+#
+# Names: keyboard keys by their Linux name with or without KEY_ (M, F1, LEFTCTRL, KEY_VOLUMEUP); mouse LEFT, RIGHT,
+# MIDDLE, BACK, FORWARD; controller A, B, X, Y, LB, RB, LT, RT, VIEW, MENU, GUIDE, LS, RS, UP, DOWN, LEFT, RIGHT,
+# and L4, R4, L5, R5 for pads with extra back/top buttons. Several keys sent together: a list, ["LEFTCTRL", "C"].
+
+# Double tap mode when a binding doesn't choose: instant | undo | delayed | passthrough (see klutch/actions/double_tap.py)
+mode = "instant"
+
+[defaults]
+short_press = "on_release"          # Long Press: a quick tap goes out on release (or "instant": on press)
+double_short_press = "on_release"   # Double Tap: a single tap waits out the window, so it's one OR the other
+combo_short_press = "on_release"    # Combo: the held button is held back until it's clear the combo wasn't used
+output = "tap"                      # Long Press output: "tap" (once) or "hold" (held until you let go)
+
+[timing]
+double_ms = 250          # Double Tap: max gap from releasing the 1st tap to pressing the 2nd
+long_ms = 300            # Long Press: hold this long
+short_press_ms = 50      # how long a replayed quick press is held down
+combo_ms = 0             # Combo: the second input must come within this long (0 = any time)
+combo_hold_ms = 0        # Combo: fire only after both are held this long (0 = at once)
+cycle_ms = 0             # Cycle: back to the first key after this long without a press (0 = never)
+
+[integrations]
+virtual_pad = "uhid"     # the virtual controller: "uhid" (an Xbox Elite 2 with paddles), "dualsense-edge"
+                         # (a DualSense Edge: L4/R4 = back buttons, L5/R5 = Fn), "dualsense" (plain) or "uinput"
+forward_rumble = true    # pass rumble on to the real controller (uinput pad)
+steam_shortcuts = true   # list non-Steam games added to Steam in the sidebar
+steam_games = false      # list installed Steam games
+steam_tools = false      # list Steam tools (Proton, runtimes)
+gamesir_konnect = false  # follow GameSir Konnect's loaded game (needs konnect_data, see klutch/konnect.py)
+# konnect_data = "/path/to/gamesir-konnect/data"
+
+[devices]
+disabled = []            # vendor:product ids Klutch leaves alone, e.g. ["046d:c08b"]
+
+[devices.names]          # your own names for devices, shown in the window
+# "046d:c08b" = "Main mouse"
+
+# --- bindings: device, action, the button (tap, or hold + with for a combo) and what it sends ---
+
+[[bind]]                 # Remap: the button sends another key instead, held exactly as long
+device = "mouse"
+action = "remap"
+tap = "BACK"
+send = ["LEFTCTRL", "C"]
+
+[[bind]]                 # Double Tap: two quick taps send another key
+device = "keyboard"
+action = "double"
+tap = "M"
+send = "L"
+ms = 160                 # this binding's own window
+short_press = "on_release"
+auto = true              # learn the window from your own double taps (needs some logged ones first)
+
+[[bind]]                 # Long Press: hold to send another key
+device = "controller"
+action = "long"
+tap = "VIEW"
+send = "F12"
+output = "tap"
+
+[[bind]]                 # Cycle: each press sends the next key of the list
+device = "keyboard"
+action = "cycle"
+tap = "CAPSLOCK"
+send = ["LEFTSHIFT", "ESC"]
+reset_ms = 800
+
+[[bind]]                 # Combo: while Right Ctrl is held, the scroll wheel turns the volume
+device = "mouse"         # the device of the second input (`with`)
+action = "combo"
+hold_device = "keyboard" # the hold button's device, when it's another one
+hold = "RIGHTCTRL"
+with = "WHEEL_UP"
+send = "VOLUMEUP"
+
+[[bind]]
+device = "controller"
+action = "combo"
+hold = "L4"
+with = "R4"
+send = ["LEFTSHIFT", "TAB"]
+hold_ms = 900            # fire only after both are held this long
+
+# --- profiles: bindings that apply on top of the ones above (same button = replaced) ---
+
+[[preset]]
+id = "browser"
+name = "Browser"
+
+[[preset.rule]]          # switch on while a matching window has focus (field: application | title | process)
+field = "application"
+op = "is"
+value = "firefox"
+
+[[preset.bind]]
+device = "mouse"
+action = "remap"
+tap = "FORWARD"
+send = ["LEFTCTRL", "TAB"]

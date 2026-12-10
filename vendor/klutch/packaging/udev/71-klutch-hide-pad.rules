@@ -1,0 +1,10 @@
+# Klutch: "Hide controller from Steam". While Klutch has the GameSir G7 Pro 8K (cable 3537:10b7, dongle 3537:10b9),
+# its gamepad nodes (eventN, jsN) are made root-only, so Steam and games only see Klutch's virtual Elite 2 (which gets
+# all the pad's input) instead of also the real pad, which sends them nothing while Klutch has it grabbed.
+# How: klutch-pad asks the running Klutch and hands it the opened node; it answers no (= nothing changes, the pad
+# works as normal) when Klutch isn't running or the setting is off. The pad's hidraw (Konnect, panel widget) and its
+# keyboard/mouse interfaces are not touched.
+# Runs at 71, before 73-seat-late.rules gives the logged-in user access (uaccess), so Steam never gets a moment to
+# open the pad first, also after it reconnects. GROUP/MODE use := so no later rule can open it up again (the user is
+# in the "input" group, which normally owns these nodes).
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event[0-9]*|js[0-9]*", ENV{ID_INPUT_JOYSTICK}=="1", ATTRS{idVendor}=="3537", ATTRS{idProduct}=="10b7|10b9", PROGRAM="/usr/local/libexec/klutch-pad udev %k", TAG-="uaccess", GROUP:="root", MODE:="0600", RUN+="/usr/bin/setfacl -b $devnode"
