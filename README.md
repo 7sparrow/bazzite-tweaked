@@ -10,7 +10,8 @@ Bazzite (stable + testing) with:
   `kwin-scanout-switch stock|kwin` picks stock amdgpu (gamescope colour path) or ours for the next boot.
 - `KWIN_DRM_USE_COLOR_PIPELINE=1` (`/usr/lib/environment.d/`).
 - **mpv**: the latest mpv **release from GitHub** (mpv-player/mpv) with `patches/mpv/<version>/`
-  (`--bypass-kde-scaling`, mpv #18857), packaged with Fedora's spec (`scripts/source-mpv.sh`): Fedora's own
+  (`--bypass-kde-scaling`, mpv #18857; **on by default** via `/etc/mpv/mpv.conf`, `bypass-kde-scaling=no` in
+  `~/.config/mpv/mpv.conf` turns it off), packaged with Fedora's spec (`scripts/source-mpv.sh`): Fedora's own
   patches are kept only while they apply; if the release needs a newer libplacebo than Bazzite has, that
   libplacebo release is linked into mpv statically (the system libplacebo is untouched). If the exact ffmpeg
   -devel for Bazzite's ffmpeg is gone from fedora-multimedia, the same major.minor headers are used and mpv

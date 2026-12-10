@@ -66,6 +66,17 @@ else
 fi
 [ -f "$OUT/mpv/BUILT" ] && [ -f "$OUT/mpv/SOURCE" ] && while IFS= read -r l; do row "mpv source" "ℹ️ info" "$l"; done < "$OUT/mpv/SOURCE"
 patch_rows "$OUT/mpv" mpv
+# the KDE HDR fix on by default (system-wide; ~/.config/mpv/mpv.conf can still say no). Only when the
+# installed mpv really has the option: stock mpv would reject an unknown option in its config.
+if mpv --no-config --bypass-kde-scaling=yes --version >/dev/null 2>&1; then
+  mkdir -p /etc/mpv
+  printf '%s\n' '# bazzite-tweaked: declare HDR with KWin'"'"'s own reference white, so KDE'"'"'s SDR brightness' \
+    '# slider no longer scales HDR video (mpv #18857). Turn off in ~/.config/mpv/mpv.conf: bypass-kde-scaling=no' \
+    'bypass-kde-scaling=yes' >> /etc/mpv/mpv.conf
+  ok "mpv KDE HDR fix default" "bypass-kde-scaling=yes in /etc/mpv/mpv.conf (override per user in ~/.config/mpv/mpv.conf)"
+else
+  skip "mpv KDE HDR fix default" "installed mpv has no --bypass-kde-scaling: not enabled"
+fi
 
 step "amdgpu with generic COLOR_PIPELINE for $KVER"
 M=$OUT/amdgpu/$KVER
