@@ -13,7 +13,7 @@ Each run compares that with upstream:
                 Doesn't apply / doesn't build -> "manual port needed" with the reason and the log.
                 New patch in a bug -> shown for a manual look (no way to know how it maps to our port).
 Each finding is reported once (state in ~/.local/state/bazzite-tweaked/).
-  tools/upstream-update             check, prepare, notify (the timer runs this every 6 h)
+  tools/upstream-update             check, prepare, notify (the timer runs this every 3 h)
   tools/upstream-update --print     show upstream state vs every baseline, no changes made
   tools/upstream-update --again     report findings already reported
   tools/upstream-update --install   install + start the user timer for this working copy
@@ -335,11 +335,11 @@ def install():
         "After=graphical-session.target network-online.target\n\n[Service]\nType=oneshot\n"
         f"ExecStart=\"{me}\"\nTimeoutStartSec=8h\nNice=10\n")
     open(os.path.join(d, "bazzite-tweaked-upstream.timer"), "w").write(
-        "[Unit]\nDescription=Check upstream for our patched fixes every 6 h\n\n[Timer]\nOnStartupSec=10min\n"
-        "OnUnitActiveSec=6h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")
+        "[Unit]\nDescription=Check upstream for our patched fixes every 3 h\n\n[Timer]\nOnStartupSec=10min\n"
+        "OnUnitActiveSec=3h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")
     subprocess.run(["systemctl", "--user", "daemon-reload"])
     subprocess.run(["systemctl", "--user", "enable", "--now", "bazzite-tweaked-upstream.timer"])
-    print(f"installed: bazzite-tweaked-upstream.timer runs {me} every 6 h")
+    print(f"installed: bazzite-tweaked-upstream.timer runs {me} every 3 h")
 
 
 def main():
