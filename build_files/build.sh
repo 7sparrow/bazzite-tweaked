@@ -94,6 +94,11 @@ lsinitrd "/usr/lib/modules/$KVER/initramfs.img" > /tmp/initrd.list
 grep -q "kwin-direct-scanout/$KVER/amdgpu.ko" /tmp/initrd.list || { echo "amdgpu.ko not in initramfs"; exit 1; }
 if grep -q "firmware/edid/edid.bin" /tmp/initrd.list; then ok "Custom EDID" "in initramfs"; else warn "Custom EDID" "not found in initramfs"; fi
 
+step "Builder drift"
+drift=$(cat "$OUT"/kwin/DRIFT "$OUT"/mpv/DRIFT "$OUT"/llayer/DRIFT "$OUT"/amdgpu/*/DRIFT 2>/dev/null | sort -u | tr '\n' ';' || true)
+if [ -n "$drift" ]; then warn "Build environment" "no exact -devel match for some non-critical libs, compiled against newer: $drift"
+else ok "Build environment" "everything compiled against the exact package versions of this Bazzite base"; fi
+
 step "Cleanup"
 dnf5 clean all
 rm -rf /var/cache/* /var/log/* /var/lib/dnf

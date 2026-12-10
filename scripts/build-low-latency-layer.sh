@@ -6,8 +6,9 @@
 # Output: a /usr tree in <out dir>/root, installed by build_files/build.sh.
 set -euo pipefail
 C=$1; OUT=$(realpath -m "$2"); REPO=$(cd "$(dirname "$0")/.." && pwd)
-dnf5 -y -q --allowerasing --setopt=disable_excludes='*' install --setopt=install_weak_deps=False cmake ninja-build gcc-c++ libstdc++-static \
-  vulkan-headers vulkan-loader-devel vulkan-utility-libraries-devel git-core >/dev/null
+source "$REPO/scripts/builder-lib.sh"
+dnf_exact install --setopt=install_weak_deps=False cmake ninja-build gcc-c++ libstdc++-static \
+  vulkan-headers vulkan-loader-devel vulkan-utility-libraries-devel git-core
 W=$(mktemp -d /var/tmp/llayer.XXXXXX)
 git clone -q https://github.com/Korthos-Software/low_latency_layer "$W/src"
 git -C "$W/src" checkout -q "$C"
@@ -28,4 +29,4 @@ DESTDIR="$OUT/root" cmake --install "$W/build"
 grep -q '"/usr/lib64/libVkLayer_KORTHOS_LowLatency.so"' "$OUT"/root/usr/share/vulkan/implicit_layer.d/low_latency_layer.json
 ! objdump -p "$OUT"/root/usr/lib64/libVkLayer_KORTHOS_LowLatency.so | grep -q 'NEEDED.*libstdc++' \
   || { echo "libstdc++ not static"; exit 1; }
-echo "$note" | tee "$OUT/BUILT"; find "$OUT/root" -type f; rm -rf "$W"
+echo "$note" | tee "$OUT/BUILT"; save_drift "$OUT"; find "$OUT/root" -type f; rm -rf "$W"
