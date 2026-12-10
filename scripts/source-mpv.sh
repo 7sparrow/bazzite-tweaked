@@ -44,7 +44,7 @@ if [ -n "$need" ] && [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -1)
   # kept as a directory in SOURCES (with its submodules: glad, jinja, fast_float, Vulkan headers)
   git -c advice.detachedHead=false clone -q --depth 1 --recurse-submodules --shallow-submodules \
     --branch "$LTAG" https://github.com/haasn/libplacebo.git "$T/SOURCES/libplacebo"
-  find "$T/SOURCES/libplacebo" -name .git -prune -exec rm -rf {} +
+  # (its .git folders stay: deleting them failed on the CI runner's overlayfs, and meson ignores them)
   # what Fedora's libplacebo is built with, so the bundled copy has the same features (shaderc, dovi, lcms2)
   sed -i "0,/^BuildRequires:/s//BuildRequires: gcc-c++ lcms2-devel libdovi-devel libepoxy-devel libunwind-devel libshaderc-devel glslang-devel spirv-tools-devel vulkan-devel xxhash-devel python3-jinja2 python3-markupsafe\n&/" "$SPEC"
   sed -i '/^%autosetup/a mkdir -p subprojects \&\& cp -a %{_sourcedir}/libplacebo subprojects/' "$SPEC"
