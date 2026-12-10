@@ -1,0 +1,402 @@
+#!/usr/bin/python3 -I
+"""Local maintainer tool: keep our ported patches in step with the upstream fixes they come from.
+Run from the repo working copy (needs git, podman, gh logged in). Never runs in the image.
+
+Every patch with an upstream counterpart is listed in patches/<pkg>/UPSTREAM with the upstream state
+its port was made from:  <patch> <ref> base=<head commit / bug change time> diff=<saved upstream diff>
+Each run compares that with upstream:
+  still valid?  MR/PR closed without merge, bug closed as INVALID/WONTFIX/...    -> warns
+  landed?       merged / marked FIXED, which release, whether Bazzite has it     -> offers a rebuild
+  improved?     new MR revision -> the revision-to-revision change (interdiff) is applied to our port
+                in a branch, the package is BUILT LOCALLY in the Bazzite base image, and only if that
+                works: notification "Push & rebuild image" (commits to main, starts the GitHub build).
+                Doesn't apply / doesn't build -> "manual port needed" with the reason and the log.
+                New patch in a bug -> shown for a manual look (no way to know how it maps to our port).
+Each finding is reported once (state in ~/.local/state/bazzite-tweaked/).
+  tools/upstream-update             check, prepare, notify (the timer runs this every 6 h)
+  tools/upstream-update --print     show upstream state vs every baseline, no changes made
+  tools/upstream-update --again     report findings already reported
+  tools/upstream-update --install   install + start the user timer for this working copy
+  tools/upstream-update --try <patch> <new upstream diff>   run the port + local build pipeline on a
+                                    diff you supply (testing); leaves the branch, does not push"""
+import fcntl, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+
+REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+KW = "https://invent.kde.org/api/v4/projects/plasma%2Fkwin"
+STATE = os.path.expanduser("~/.local/state/bazzite-tweaked")
+SEEN = os.path.join(STATE, "upstream-seen.json")
+LOGS = os.path.join(STATE, "upstream-logs")
+BASE_IMAGE = os.environ.get("BT_BASE_IMAGE", "ghcr.io/ublue-os/bazzite:stable")
+PKGS = {"kwin": "KWin", "mpv": "mpv"}
+DEAD = ("INVALID", "WONTFIX", "WORKSFORME", "NOT A BUG", "DUPLICATE", "UPSTREAM", "DOWNSTREAM", "NOT OUR BUG")
+
+
+def get(url, raw=False):
+    req = urllib.request.Request(url, headers={"User-Agent": "bazzite-tweaked-upstream-update",
+                                               "Accept": "application/json", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read().decode()
+    return data if raw else json.loads(data)
+
+
+def sh(*cmd, cwd=REPO, check=True, log=None, timeout=None):
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    if log:
+        with open(log, "a") as f:
+            f.write(f"\n$ {' '.join(cmd)}\n{r.stdout}{r.stderr}")
+    if check and r.returncode:
+        raise RuntimeError(f"{' '.join(cmd[:3])}...: {(r.stderr or r.stdout).strip()[-400:]}")
+    return r
+
+
+def gh():
+    return shutil.which("gh") or next((p for p in (os.path.expanduser("~/.local/bin/gh"),
+                                                   "/home/linuxbrew/.linuxbrew/bin/gh") if os.access(p, os.X_OK)), None)
+
+
+def vkey(v):
+    return [int(x) for x in re.findall(r"\d+", v)][:3]
+
+
+def base_version(pkg):
+    """the package version in the Bazzite base image (what the next build uses)"""
+    r = sh("podman", "run", "--rm", BASE_IMAGE, "rpm", "-q", "--qf", "%{VERSION}", pkg, check=False, timeout=300)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+# ---------------------------------------------------------------- baselines
+def read_upstream(pkg, root=REPO):
+    out = []
+    try:
+        lines = open(os.path.join(root, "patches", pkg, "UPSTREAM")).read().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        f = line.split()
+        if len(f) >= 2 and f[1] != "none":
+            out.append((f[0], f[1], dict(x.split("=", 1) for x in f[2:] if "=" in x)))
+    return out
+
+
+def set_baseline(root, pkg, patch, **kv):
+    p = os.path.join(root, "patches", pkg, "UPSTREAM")
+    lines = open(p).read().splitlines()
+    for i, line in enumerate(lines):
+        f = line.split()
+        if f and f[0] == patch and not line.lstrip().startswith("#"):
+            opts = dict(x.split("=", 1) for x in f[2:] if "=" in x)
+            opts.update(kv)
+            lines[i] = f"{f[0]:<32}{f[1]:<24}" + " ".join(f"{k}={v}" for k, v in opts.items())
+    open(p, "w").write("\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------- checks
+# a finding: dict(pkg, patch, kind=dead|landed|improved|newpatch, text, url, [new_sha, new_diff_url])
+def check_mr(pkg, patch, iid, opts):
+    m = get(f"{KW}/merge_requests/{iid}")
+    base = opts.get("base", "")
+    info = f"MR !{iid} {m['state']}, head {m['sha'][:10]} (updated {m['updated_at'][:10]}), our port: {base[:10] or '?'}"
+    url, out = m["web_url"], []
+    if m["state"] == "closed":
+        out.append(dict(kind="dead", url=url, text=f"MR !{iid} was closed without being merged: the fix may be abandoned or replaced"))
+    elif m["state"] == "merged":
+        sha = m.get("merge_commit_sha") or m.get("squash_commit_sha") or m["sha"]
+        tags = get(f"{KW}/repository/commits/{sha}/refs?type=tag&per_page=100")
+        rel = sorted([t["name"] for t in tags if re.match(r"^v\d", t["name"])], key=vkey)
+        have = base_version("kwin")
+        where = f"first in KWin {rel[0]}" if rel else "not in a KWin release yet"
+        if rel and have and vkey(rel[0]) <= vkey(have):
+            where += f", which Bazzite ships ({have}): a rebuild drops our patch"
+        elif rel:
+            where += f"; Bazzite has {have}, the image picks it up when Bazzite ships it"
+        out.append(dict(kind="landed", url=url, text=f"MR !{iid} was merged ({m['merged_at'][:10]}), {where}"))
+    elif base and m["sha"] != base:
+        out.append(dict(kind="improved", url=url + "/diffs", new_sha=m["sha"], new_diff_url=url + ".diff",
+                        text=f"MR !{iid} has a new revision ({m['sha'][:10]}, was {base[:10]}, {m['updated_at'][:10]})"))
+    return out, info
+
+
+def check_bug(pkg, patch, bid, opts):
+    b = get(f"https://bugs.kde.org/rest/bug/{bid}")["bugs"][0]
+    base = opts.get("base", "")
+    url = f"https://bugs.kde.org/show_bug.cgi?id={bid}"
+    info = f"bug {bid} {b['status']} {b['resolution']}".strip() + f", last change {b['last_change_time'][:10]}, our port: {base[:10] or '?'}"
+    out = []
+    if b["resolution"] == "FIXED":
+        out.append(dict(kind="landed", url=url, text=f"bug {bid} was marked FIXED: once the fix is in a KWin Bazzite ships, the build drops our patch"))
+    elif b["resolution"] and b["resolution"].upper() in DEAD:
+        out.append(dict(kind="dead", url=url, text=f"bug {bid} was closed as {b['resolution']}: the fix may not be valid any more"))
+    if base and b["last_change_time"] > base:
+        atts = get(f"https://bugs.kde.org/rest/bug/{bid}/attachment?exclude_fields=data")["bugs"][str(bid)]
+        for a in atts:
+            if a["creation_time"] > base and not a["is_obsolete"] and (
+                    a["is_patch"] or re.search(r"\.(patch|diff)$", a.get("file_name", ""), re.I)):
+                out.append(dict(kind="newpatch", url=f"https://bugs.kde.org/attachment.cgi?id={a['id']}&action=diff",
+                                text=f"bug {bid} has a new patch (attachment {a['id']}, {a['creation_time'][:10]}: {a['summary'][:60]}): compare it with our port by hand"))
+    return out, info
+
+
+def check_pr(pkg, patch, ref, opts):
+    repo, num = ref.split("#")
+    p = get(f"https://api.github.com/repos/{repo}/pulls/{num}")
+    state = "merged" if p.get("merged_at") else p["state"]
+    info = f"{repo} PR #{num} {state} (updated {p['updated_at'][:10]}): watched for merge/release only"
+    url, out = p["html_url"], []
+    if state == "closed":
+        out.append(dict(kind="dead", url=url, text=f"{repo} PR #{num} (the upstream fix) was closed without being merged"))
+    elif state == "merged":
+        rel = get(f"https://api.github.com/repos/{repo}/releases/latest")["tag_name"]
+        c = get(f"https://api.github.com/repos/{repo}/compare/{p['merge_commit_sha']}...{rel}")
+        inrel = c.get("status") in ("ahead", "identical")
+        out.append(dict(kind="landed", url=url, text=f"{repo} PR #{num} was merged ({p['merged_at'][:10]}); " + (
+            f"it is in {rel}: a rebuild builds {rel} (our patch is dropped if it no longer applies)" if inrel
+            else f"not in a release yet (latest {rel})")))
+    return out, info
+
+
+def run_checks():
+    findings, infos = [], []
+    for pkg in PKGS:
+        for patch, ref, opts in read_upstream(pkg):
+            try:
+                if ref.startswith("mr:"):
+                    f, i = check_mr(pkg, patch, ref[3:], opts)
+                elif ref.startswith("bug:"):
+                    f, i = check_bug(pkg, patch, ref[4:], opts)
+                elif ref.startswith("gh:"):
+                    f, i = check_pr(pkg, patch, ref[3:], opts)
+                else:
+                    continue
+            except Exception as e:
+                f, i = [], f"{ref}: check failed ({e})"
+            infos.append(f"{PKGS[pkg]} {patch}: {i}")
+            for x in f:
+                x.update(pkg=pkg, patch=patch, ref=ref, opts=opts)
+                findings.append(x)
+    return findings, infos
+
+
+# ---------------------------------------------------------------- port + local build
+def prepare(pkg, patch, new_diff_text, new_sha, label, base_ref="origin/main"):
+    """branch with the refreshed patch, verified by a local build. returns (ok, branch_or_reason, log)"""
+    os.makedirs(LOGS, exist_ok=True)
+    tag = f"{patch}-{new_sha[:10]}"
+    log = os.path.join(LOGS, f"{time.strftime('%Y%m%d-%H%M')}-{tag}.log")
+    branch = f"upstream-update/{tag}"
+    wt = tempfile.mkdtemp(prefix="bt-upstream-", dir=os.path.expanduser("~/.cache"))
+    ok = False
+    try:
+        sh("git", "fetch", "-q", "origin", log=log)
+        sh("git", "worktree", "add", "-q", "-f", "-B", branch, wt, base_ref, log=log)
+        opts = dict(next(o for p, _, o in read_upstream(pkg, wt) if p == patch))
+        old = os.path.join(wt, "patches", pkg, opts.get("diff", ""))
+        if not opts.get("diff") or not os.path.isfile(old):
+            return False, f"no saved upstream diff for {patch} (diff= in patches/{pkg}/UPSTREAM)", log
+        newrel = f"upstream/{patch}.{new_sha[:10]}.diff"
+        new = os.path.join(wt, "patches", pkg, newrel)
+        open(new, "w").write(new_diff_text)
+        sh("podman", "pull", "-q", BASE_IMAGE, log=log, timeout=3600)
+        r = sh("podman", "run", "--rm", "-v", f"{wt}:/src:z", BASE_IMAGE, "/src/scripts/refresh-patch.sh",
+               pkg, patch, f"/src/patches/{pkg}/{opts['diff']}", f"/src/patches/{pkg}/{newrel}",
+               f"/src/out/refresh/{patch}.patch", check=False, log=log, timeout=3600)
+        hostout = os.path.join(wt, "out", "refresh", f"{patch}.patch")
+        if r.returncode == 3:
+            note = "upstream change was context only, baseline moved"
+        elif r.returncode == 4:
+            return False, open(hostout + ".why").read().strip(), log
+        elif r.returncode:
+            return False, f"refresh failed (exit {r.returncode}), see log", log
+        else:
+            sets = [os.path.join(wt, "patches", pkg, v) for v in os.listdir(os.path.join(wt, "patches", pkg))
+                    if os.path.isfile(os.path.join(wt, "patches", pkg, v, f"{patch}.patch"))]
+            shutil.copy(hostout, os.path.join(max(sets, key=lambda d: vkey(os.path.basename(d))), f"{patch}.patch"))
+            note = "refreshed"
+        set_baseline(wt, pkg, patch, base=new_sha, diff=newrel)
+        os.remove(old)
+        # local build in the base image, exactly as CI does it
+        b = sh("podman", "run", "--rm", "-v", f"{wt}:/src:z", BASE_IMAGE, "/src/scripts/build-rpm.sh", pkg,
+               f"/src/out/{pkg}-test", "fail", check=False, log=log, timeout=4 * 3600)
+        od = os.path.join(wt, "out", f"{pkg}-test")
+        if b.returncode or not os.path.exists(os.path.join(od, "BUILT")):
+            return False, "the refreshed patch set does not build locally (see log)", log
+        status = open(os.path.join(od, "STATUS")).read() if os.path.exists(os.path.join(od, "STATUS")) else ""
+        if "|conflict|" in status:
+            return False, "a patch conflicts in the local build: " + status.replace("\n", "; "), log
+        shutil.rmtree(os.path.join(wt, "out"), ignore_errors=True)
+        sh("git", "add", "-A", "patches", cwd=wt, log=log)
+        sh("git", "commit", "-q", "-m", f"{PKGS[pkg]}: {patch} follows {label} revision {new_sha[:10]} ({note}, local build OK)"
+           " [skip ci]\n\nPrepared by tools/upstream-update.", cwd=wt, log=log)
+        ok = True
+        return True, branch, log
+    except Exception as e:
+        return False, f"error: {e}", log
+    finally:
+        # podman wrote out/ as root-mapped files in some setups: let podman clean them
+        if os.path.isdir(os.path.join(wt, "out")):
+            sh("podman", "unshare", "rm", "-rf", os.path.join(wt, "out"), check=False)
+        sh("git", "worktree", "remove", "--force", wt, check=False)
+        shutil.rmtree(wt, ignore_errors=True)
+        if not ok:
+            sh("git", "branch", "-D", branch, check=False)
+
+
+def push(branch):
+    """rebase the prepared branch onto origin/main, push it as main, start the image builds"""
+    wt = tempfile.mkdtemp(prefix="bt-push-", dir=os.path.expanduser("~/.cache"))
+    try:
+        sh("git", "fetch", "-q", "origin")
+        sh("git", "worktree", "add", "-q", "-f", wt, branch)
+        sh("git", "rebase", "-q", "origin/main", cwd=wt)
+        sh("git", "push", "-q", "origin", "HEAD:main", cwd=wt)
+    finally:
+        sh("git", "worktree", "remove", "--force", wt, check=False)
+    sh("git", "branch", "-D", branch, check=False)
+    # the working copy follows if it can do so without touching local changes
+    if sh("git", "status", "--porcelain", check=False).stdout.strip() == "" and \
+            sh("git", "branch", "--show-current", check=False).stdout.strip() == "main":
+        sh("git", "pull", "-q", "--ff-only", check=False)
+    return rebuild()
+
+
+def repo_slug():
+    url = sh("git", "remote", "get-url", "origin").stdout.strip()
+    return re.sub(r"^.*github\.com[:/]|\.git$", "", url)
+
+
+def rebuild():
+    g = gh()
+    if g and sh(g, "workflow", "run", "build.yml", "-R", repo_slug(), "-f", "only=both", "-f", "force=true",
+                check=False).returncode == 0:
+        return "Image build started (stable + testing)."
+    subprocess.Popen(["xdg-open", f"https://github.com/{repo_slug()}/actions/workflows/build.yml"])
+    return "Could not start the build (gh missing or not logged in): opened the workflow page."
+
+
+# ---------------------------------------------------------------- notify
+def notify(head, lines, actions, urgent=False):
+    cmd = ["notify-send", "-a", "bazzite-tweaked", "-i", "dialog-warning" if urgent else "system-software-update",
+           "-u", "critical" if urgent else "normal"]
+    for k, v in actions:
+        cmd += ["-A", f"{k}={v}"]
+    print(head + "\n" + re.sub("<[^>]+>", "", "\n".join(lines)))
+    try:
+        return subprocess.run(["timeout", "7200"] + cmd + [head, "\n".join(lines)], capture_output=True,
+                              text=True).stdout.strip()
+    except Exception as e:
+        print(f"notify failed: {e}")
+        return ""
+
+
+def handle_improved(f):
+    label = f["ref"].replace("mr:", "MR !")
+    name = PKGS[f["pkg"]]
+    try:
+        diff = get(f["new_diff_url"], raw=True)
+    except Exception as e:
+        notify(f"{name}: {label} changed", [f"🔧 {f['text']}", f"⚠️ could not download it: {e}"], [("open", "Details")])
+        return
+    subprocess.run(["notify-send", "-a", "bazzite-tweaked", "-i", "system-software-update", f"{name}: {label} changed — testing it",
+                    f"🔧 {f['text']}\nPorting the change to our patch and building {name} locally (takes a while)…"])
+    ok, res, log = prepare(f["pkg"], f["patch"], diff, f["new_sha"], label)
+    if ok:
+        ch = notify(f"{name}: {label} update is ready", [
+            f"🔧 {f['text']}", f"✅ Applied to our port and <b>built locally</b> in the Bazzite base image.",
+            "Push it to GitHub and rebuild the images?"],
+            [("push", "Push && rebuild image"), ("open", "Upstream change"), ("log", "Build log")])
+        if ch == "push":
+            try:
+                notify("bazzite-tweaked", [f"Pushed the {label} update. " + push(res)], [])
+            except Exception as e:
+                notify("bazzite-tweaked: push failed", [str(e), f"The branch {res} is kept."], [], True)
+            return
+        if ch == "open":
+            subprocess.Popen(["xdg-open", f["url"]])
+        elif ch == "log":
+            subprocess.Popen(["xdg-open", log])
+        print(f"branch {res} kept; push later with: git push origin {res}:main")
+    else:
+        ch = notify(f"{name}: {label} changed — manual port needed", [
+            f"🔧 {f['text']}", f"❌ {res}", "The image keeps the current port."],
+            [("open", "Upstream change"), ("log", "Log")], True)
+        if ch == "open":
+            subprocess.Popen(["xdg-open", f["url"]])
+        elif ch == "log":
+            subprocess.Popen(["xdg-open", log])
+
+
+def install():
+    d = os.path.expanduser("~/.config/systemd/user")
+    os.makedirs(d, exist_ok=True)
+    me = os.path.realpath(__file__)
+    open(os.path.join(d, "bazzite-tweaked-upstream.service"), "w").write(
+        "[Unit]\nDescription=Check upstream for our patched fixes, port + build changes locally\n"
+        "After=graphical-session.target network-online.target\n\n[Service]\nType=oneshot\n"
+        f"ExecStart=\"{me}\"\nTimeoutStartSec=8h\nNice=10\n")
+    open(os.path.join(d, "bazzite-tweaked-upstream.timer"), "w").write(
+        "[Unit]\nDescription=Check upstream for our patched fixes every 6 h\n\n[Timer]\nOnStartupSec=10min\n"
+        "OnUnitActiveSec=6h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")
+    subprocess.run(["systemctl", "--user", "daemon-reload"])
+    subprocess.run(["systemctl", "--user", "enable", "--now", "bazzite-tweaked-upstream.timer"])
+    print(f"installed: bazzite-tweaked-upstream.timer runs {me} every 6 h")
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ["--install"]:
+        return install()
+    os.makedirs(STATE, exist_ok=True)
+    lock = open(os.path.join(STATE, "upstream-update.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("another run is in progress")
+        return
+    if a[:1] == ["--try"]:
+        patch, diff = a[1], a[2]
+        pkg = next(p for p in PKGS if any(x[0] == patch for x in read_upstream(p)))
+        data = open(diff).read()
+        ok, res, log = prepare(pkg, patch, data, "try" + hashlib.sha1(data.encode()).hexdigest()[:7], "a test diff", "HEAD")
+        print(("VIABLE, branch " if ok else "NOT viable: ") + res + f"\nlog: {log}")
+        return
+    findings, infos = run_checks()
+    if a[:1] == ["--print"]:
+        print("== upstream now vs the state each port was made from")
+        for i in infos:
+            print("   " + i)
+        print("\n== findings" + ("" if findings else ": none, every fix is still valid and unchanged"))
+        for f in findings:
+            print(f"   [{f['kind']}] {PKGS[f['pkg']]} {f['patch']}: {f['text']}\n      {f['url']}")
+        return
+    try:
+        seen = json.load(open(SEEN))
+    except (OSError, ValueError):
+        seen = {}
+    key = lambda f: hashlib.sha1(f"{f['pkg']}|{f['patch']}|{f['kind']}|{f['text']}".encode()).hexdigest()[:16]
+    new = [f for f in findings if "--again" in a or key(f) not in seen]
+    if not new:
+        print("no new upstream changes")
+        return
+    for f in new:
+        seen[key(f)] = f["text"]
+    json.dump(seen, open(SEEN, "w"), indent=1)
+
+    simple = [f for f in new if f["kind"] != "improved"]
+    if simple:
+        icon = {"dead": "❌", "landed": "🎉", "newpatch": "🔍"}
+        urgent = any(f["kind"] == "dead" for f in simple)
+        acts = ([("rebuild", "Rebuild image")] if any(f["kind"] == "landed" for f in simple) else []) + [("open", "Details")]
+        ch = notify("Upstream changed for your fixes" + (" — one may no longer be valid" if urgent else ""),
+                    [f"{icon[f['kind']]} <b>{PKGS[f['pkg']]}</b> {f['text']}" for f in simple], acts, urgent)
+        if ch == "rebuild":
+            notify("bazzite-tweaked", [rebuild()], [])
+        elif ch == "open":
+            for u in dict.fromkeys(f["url"] for f in simple):
+                subprocess.Popen(["xdg-open", u])
+    for f in new:
+        if f["kind"] == "improved":
+            handle_improved(f)
+
+
+main()

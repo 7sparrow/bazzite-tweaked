@@ -1,0 +1,181 @@
+diff --git a/src/backends/drm/drm_layer.cpp b/src/backends/drm/drm_layer.cpp
+index 523cf9ac4e5a34605bd61910f78556c6d888a260..fd9f4a7e9018f7e05d59fc35a75095bf5e77d962 100644
+--- a/src/backends/drm/drm_layer.cpp
++++ b/src/backends/drm/drm_layer.cpp
+@@ -164,6 +164,20 @@ bool DrmPipelineLayer::preparePresentationTest()
+ static const auto s_allowHardwareRotation = environmentVariableBoolValue("KWIN_ENABLE_HW_ROTATION");
+ static const bool s_directScanoutDisabled = environmentVariableBoolValue("KWIN_DRM_NO_DIRECT_SCANOUT").value_or(false);
+ 
++bool DrmPipelineLayer::supportsColorPipeline(const ColorPipeline &pipeline) const
++{
++    if (pipeline.isIdentity()) {
++        return true;
++    }
++    if (!m_plane || drmOutput()->colorPowerTradeoff() == BackendOutput::ColorPowerTradeoff::PreferAccuracy) {
++        return false;
++    }
++    const auto pipelines = m_plane->colorPipelines();
++    return std::ranges::any_of(pipelines, [this, &pipeline](DrmColorOp *colorop) {
++        return colorop->colorOp()->matchPipeline(m_gpu, pipeline);
++    });
++}
++
+ bool DrmPipelineLayer::earlyScanoutChecks()
+ {
+     if (s_directScanoutDisabled) {
+@@ -182,17 +196,8 @@ bool DrmPipelineLayer::earlyScanoutChecks()
+         // it's likely not worth making this code more complicated to handle those edge cases
+         return false;
+     }
+-    if (!m_colorPipeline.isIdentity()) {
+-        if (!m_plane || drmOutput()->colorPowerTradeoff() == BackendOutput::ColorPowerTradeoff::PreferAccuracy) {
+-            return false;
+-        }
+-        const auto pipelines = m_plane->colorPipelines();
+-        const bool match = std::ranges::any_of(pipelines, [this](DrmColorOp *colorop) {
+-            return colorop->colorOp()->matchPipeline(m_gpu, m_colorPipeline);
+-        });
+-        if (!match) {
+-            return false;
+-        }
++    if (!supportsColorPipeline(m_colorPipeline)) {
++        return false;
+     }
+     // kernel documentation says that
+     // "Devices that don’t support subpixel plane coordinates can ignore the fractional part."
+diff --git a/src/backends/drm/drm_layer.h b/src/backends/drm/drm_layer.h
+index eb4f2855f084351e369ffcf86cd3e78d0f524c64..714c6dfff9f221aa4f076724acfd767fa4a035f1 100644
+--- a/src/backends/drm/drm_layer.h
++++ b/src/backends/drm/drm_layer.h
+@@ -53,6 +53,7 @@ public:
+ 
+ private:
+     bool earlyScanoutChecks() override;
++    bool supportsColorPipeline(const ColorPipeline &pipeline) const override;
+     bool importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame) override;
+     SurfaceItem *presentedDirectScanoutItem() const override;
+ 
+diff --git a/src/compositor.cpp b/src/compositor.cpp
+index f3173ef98cf6f84e7b41f9302ea127a6582fc1b4..b570a53731c47c9dd76ccc9e3606c087255f65bd 100644
+--- a/src/compositor.cpp
++++ b/src/compositor.cpp
+@@ -413,6 +413,19 @@ static Rect mapItemToOutputDeviceCoordinates(Item *item, RenderView *view, Logic
+     return backendOutput->transform().map(scaledItemRect.translated(backendOutput->deviceOffset() - scaledOutputPos), backendOutput->pixelSize());
+ }
+ 
++static bool isScanoutDeviceCompatible(OutputLayer *layer, const DmaBufAttributes &attrs)
++{
++    const auto compatibleDevice = GpuManager::self()->compatibleRenderDevice(layer->scanoutDevice());
++    return attrs.device == layer->scanoutDevice()->deviceId()
++        || (compatibleDevice && attrs.device == compatibleDevice->deviceId());
++}
++
++static ColorPipeline::InputType bufferInputType(const DmaBufAttributes &attrs)
++{
++    const auto info = FormatInfo::get(attrs.format);
++    return info->floatingPoint ? ColorPipeline::InputType::FloatingPoint : ColorPipeline::InputType::FixedPoint;
++}
++
+ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput, BackendOutput *backendOutput, const std::shared_ptr<OutputFrame> &frame)
+ {
+     if (!view->isVisible() || !view->layer()->scanoutDevice()) {
+@@ -432,8 +445,7 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
+     if (!attrs) {
+         return false;
+     }
+-    const auto compatibleDevice = GpuManager::self()->compatibleRenderDevice(layer->scanoutDevice());
+-    if (attrs->device != layer->scanoutDevice()->deviceId() && (!compatibleDevice || attrs->device != compatibleDevice->deviceId())) {
++    if (!isScanoutDeviceCompatible(layer, *attrs)) {
+         // Disallow direct scanout between GPUs, as
+         // - there are some significant driver bugs with direct scanout from other GPUs,
+         //   like https://gitlab.freedesktop.org/drm/amd/-/issues/2075
+@@ -445,15 +457,12 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
+         return false;
+     }
+ 
+-    const auto info = FormatInfo::get(attrs->format);
+-    const auto bufferType = info->floatingPoint ? ColorPipeline::InputType::FloatingPoint : ColorPipeline::InputType::FixedPoint;
+-
+     layer->setTargetRect(mapItemToOutputDeviceCoordinates(candidate, view, logicalOutput, backendOutput));
+     layer->setEnabled(true);
+     layer->setSourceRect(candidate->bufferSourceBox());
+     layer->setBufferTransform(candidate->bufferTransform());
+     layer->setOffloadTransform(candidate->bufferTransform().combine(backendOutput->transform().inverted()));
+-    layer->setColor(candidate->colorDescription(), candidate->renderingIntent(), ColorPipeline::create(candidate->colorDescription(), backendOutput->layerBlendingColor(), candidate->renderingIntent(), bufferType));
++    layer->setColor(candidate->colorDescription(), candidate->renderingIntent(), ColorPipeline::create(candidate->colorDescription(), backendOutput->layerBlendingColor(), candidate->renderingIntent(), bufferInputType(*attrs)));
+     if (!layer->earlyScanoutChecks()) {
+         return false;
+     }
+@@ -731,24 +740,29 @@ std::pair<QList<Compositor::LayerData>, std::expected<void, OutputError>> Compos
+         toUpdate.insert(layer);
+     }
+ 
+-    // If a single layer covers the whole output, try to move the trailing encode of its color
+-    // pipeline (the panel OETF, which the plane's own gamma often can't represent) to the
+-    // output's post blending stage, by re-targeting the layer at a linear intermediate
+-    // colorspace. That keeps the layer on direct scanout instead of falling back to shader
+-    // composition. It's only safe with a single layer though, as the post blending stage
+-    // applies to the whole output
++    // If a single layer covers the whole output and its plane cannot represent the full
++    // color pipeline into baseBlend directly, try to move the trailing encode (the panel
++    // OETF, which the plane's own gamma often can't represent) to the output's post blending
++    // stage by re-targeting the layer at a linear intermediate colorspace. That keeps the
++    // layer on direct scanout instead of falling back to shader composition. It's only safe
++    // with a single layer though, as the post blending stage applies to the whole output
+     bool postBlendOffloaded = false;
+     if (layers.size() == 1 && layers[0].directScanout) {
+         RenderView *const view = layers[0].view;
+         SurfaceItem *const candidate = view->layer()->scanoutDevice() ? view->scanoutCandidate() : nullptr;
+         // note that layerBlendingColor may already be an intermediate from the last frame's offload
+         const auto baseBlend = backendOutput->blendingColor();
+-        if (candidate && !ColorPipeline::create(candidate->colorDescription(), baseBlend, candidate->renderingIntent(), ColorPipeline::InputType::FixedPoint).isIdentity()) {
+-            const auto linearBlend = baseBlend->withTransferFunction(TransferFunction(TransferFunction::linear, 0, baseBlend->transferFunction().maxLuminance));
+-            // the output merges this before its own post blending color management, so that the
+-            // shared blend space encode cancels and the panel OETF ends up after blending
+-            const auto postBlend = ColorPipeline::create(linearBlend, baseBlend, RenderingIntent::AbsoluteColorimetricNoAdaptation, ColorPipeline::InputType::FixedPoint);
+-            postBlendOffloaded = backendOutput->setPostBlendPipeline(postBlend, linearBlend);
++        const auto buffer = candidate ? candidate->buffer() : nullptr;
++        const auto attrs = buffer ? buffer->dmabufAttributes() : nullptr;
++        if (attrs && isScanoutDeviceCompatible(view->layer(), *attrs)) {
++            const auto basePipeline = ColorPipeline::create(candidate->colorDescription(), baseBlend, candidate->renderingIntent(), bufferInputType(*attrs));
++            if (!basePipeline.isIdentity() && !view->layer()->supportsColorPipeline(basePipeline)) {
++                const auto linearBlend = baseBlend->withTransferFunction(TransferFunction(TransferFunction::linear, 0, baseBlend->transferFunction().maxLuminance));
++                // the output merges this before its own post blending color management, so that the
++                // shared blend space encode cancels and the panel OETF ends up after blending
++                const auto postBlend = ColorPipeline::create(linearBlend, baseBlend, RenderingIntent::AbsoluteColorimetricNoAdaptation, ColorPipeline::InputType::FixedPoint);
++                postBlendOffloaded = backendOutput->setPostBlendPipeline(postBlend, linearBlend);
++            }
+         }
+     }
+     if (!postBlendOffloaded) {
+diff --git a/src/core/outputlayer.cpp b/src/core/outputlayer.cpp
+index d55323b5edfdd57ad07b46ba19b41b037c542299..687aefb09070c0e7c51a9979f6568a509cd73892 100644
+--- a/src/core/outputlayer.cpp
++++ b/src/core/outputlayer.cpp
+@@ -113,6 +113,11 @@ bool OutputLayer::earlyScanoutChecks()
+     return false;
+ }
+ 
++bool OutputLayer::supportsColorPipeline(const ColorPipeline &pipeline) const
++{
++    return pipeline.isIdentity();
++}
++
+ bool OutputLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame)
+ {
+     return false;
+diff --git a/src/core/outputlayer.h b/src/core/outputlayer.h
+index 86d5216bf001f4056e47f6215e7e2d0ac73b2135..2caa88f10a3771d69907c94cbd94611b5c25ec60 100644
+--- a/src/core/outputlayer.h
++++ b/src/core/outputlayer.h
+@@ -104,6 +104,10 @@ public:
+      * This can include checking things like color operations or offload transforms
+      */
+     virtual bool earlyScanoutChecks();
++    /**
++     * Returns whether this layer can and should apply the given color pipeline in hardware, for example for direct scanout
++     */
++    virtual bool supportsColorPipeline(const ColorPipeline &pipeline) const;
+     /**
+      * Attempts to import the buffer for direct scanout
+      */

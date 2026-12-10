@@ -1,5 +1,6 @@
-# patch name (without .patch)   upstream reference it corresponds to
+# patch name (without .patch)   upstream reference          state the port was made from (tools/upstream-update)
 # mr:<n> = KWin merge request on invent.kde.org, bug:<n> = bugs.kde.org
-01-bug521803-skip-shaper-lut    bug:521803
-02-mr10567-plane-encode         mr:10567
+# base= MR head commit / bug last-change time; diff= the upstream diff the port was made from
+01-bug521803-skip-shaper-lut    bug:521803              base=2026-06-29T20:07:19Z
+02-mr10567-plane-encode         mr:10567                base=9646884916092ca11224471465169ba3f9a5de1e diff=upstream/02-mr10567-plane-encode.9646884916.diff
 03-clamp-after-encode           none
