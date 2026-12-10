@@ -5,7 +5,7 @@ import QtQuick.Window
 import "."
 
 // GameSir G7 Pro line art (outline taken from GameSir Connect's own cover art, see ui/tools/make_line_svg.py),
-// with gold elbow leader lines to one label per button. Design space = SVG units x 2.
+// with gold right-angle leader lines to one label per button. Design space = SVG units x 2.
 Item {
     id: view
     property string selected: ""
@@ -27,28 +27,24 @@ Item {
     readonly property real lx: -25    // left labels end here
     readonly property real rx: 885    // right labels start here
 
-    // Buttons xpad reports on this pad. Positions from the SVG (circle centres x 2). Leader lines like GameSir
-    // Connect's: labels in evenly spaced columns (ly), a straight run out of the column to the bend (bx),
-    // a rounded corner, then a diagonal onto a dot on the button.
-    //   side: left/right columns; top: a row above the pad (Guide higher, View's text to the left, Menu's to the
-    //   right, so they never bunch); below: L4/R4 under the paddles.
-    function dotAt(b, fx, fy) {   // the dot: on the button, 60 % of the way from its centre toward the line
-        if (b.dot) return b.dot
-        const vx = fx - b.x, vy = fy - b.y, l = Math.hypot(vx, vy) || 1, k = Math.max(0, b.r) * 0.6
-        return [b.x + vx / l * k, b.y + vy / l * k]
-    }
+    // Buttons xpad reports on this pad. x/y = the button's centre in the SVG (x 2): the leader line ends in a dot
+    // exactly there. Lines are horizontal/vertical only (right-angle corners): a side label sits at row ly, its line
+    // runs straight in to the button's column, then up/down onto the centre (one run when ly === y). Rows and
+    // columns are chosen so no line crosses another line or a label.
+    //   side: left/right columns; top: View/Guide/Menu labels above the pad (Guide higher, View's text runs left,
+    //   Menu's right); below: L4/R4 under the paddles.
     function route(b) {
-        if (b.route === "top") return [[b.x, b.ly + 4], dotAt(b, b.x, b.ly)]
+        if (b.route === "top") return [[b.x, b.ly + 4], [b.x, b.y]]
         if (b.route === "below") return [[b.x, b.y + b.r + 8], [b.x, b.ly - 4]]
-        return [[b.side === "left" ? lx : rx, b.ly], [b.bx, b.ly], dotAt(b, b.bx, b.ly)]
+        return [[b.side === "left" ? lx : rx, b.ly], [b.x, b.ly], [b.x, b.y]]
     }
-    // a polyline as an SVG path with each corner rounded
+    // a polyline as an SVG path, each right-angle corner slightly rounded
     function roundedPath(pts) {
         let d = "M " + pts[0][0] + " " + pts[0][1]
         for (let i = 1; i < pts.length - 1; i++) {
             const p = pts[i - 1], c = pts[i], n = pts[i + 1]
             const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(n[0] - c[0], n[1] - c[1])
-            const r = Math.min(16, l1 / 2, l2 / 2)
+            const r = Math.min(10, l1 / 2, l2 / 2)
             if (r < 1) { d += " L " + c[0] + " " + c[1]; continue }
             d += " L " + (c[0] - (c[0] - p[0]) / l1 * r) + " " + (c[1] - (c[1] - p[1]) / l1 * r)
                + " Q " + c[0] + " " + c[1] + " " + (c[0] + (n[0] - c[0]) / l2 * r) + " " + (c[1] + (n[1] - c[1]) / l2 * r)
@@ -57,26 +53,26 @@ Item {
         return d + " L " + e[0] + " " + e[1]
     }
     readonly property var buttons: [
-        // left column, top to bottom (same order as the buttons, so no lines cross)
-        {code: "BTN_GRIPL2", name: "L5", side: "left", ly: -20, bx: 262, x: 296, y: 11, r: 13, extra: true},
-        {code: "BTN_TL2", name: "LT", side: "left", ly: 50, bx: 112, x: 176, y: 8, r: 0},
-        {code: "BTN_TL", name: "LB", side: "left", ly: 120, bx: 72, x: 140, y: 38, r: 0, dot: [138, 42]},
-        {code: "BTN_THUMBL", name: "Left stick", side: "left", ly: 190, bx: 100, x: 210, y: 171, r: 70},
-        {code: "DPAD", name: "D-pad", side: "left", ly: 330, bx: 150, x: 315, y: 310, r: 69},
-        // right column
-        {code: "BTN_GRIPR2", name: "R5", side: "right", ly: -20, bx: 600, x: 566, y: 11, r: 13, extra: true},
-        {code: "BTN_TR2", name: "RT", side: "right", ly: 50, bx: 760, x: 685, y: 8, r: 0},
-        {code: "BTN_TR", name: "RB", side: "right", ly: 120, bx: 800, x: 721, y: 38, r: 0, dot: [723, 42]},
-        {code: "BTN_Y", name: "Y", side: "right", ly: 190, bx: 840, x: 650, y: 113, r: 30},
-        {code: "BTN_B", name: "B", side: "right", ly: 260, bx: 850, x: 709, y: 172, r: 30},
-        {code: "BTN_A", name: "A", side: "right", ly: 330, bx: 840, x: 650, y: 230, r: 30},
-        // X: up between A and the right stick
-        {code: "BTN_X", name: "X", side: "right", ly: 400, bx: 660, x: 593, y: 172, r: 30},
-        {code: "BTN_THUMBR", name: "Right stick", side: "right", ly: 470, bx: 620, x: 543, y: 305, r: 70},
+        // left column, top to bottom. L5 and LT go up first, so their rows clear the row below
+        {code: "BTN_GRIPL2", name: "L5", side: "left", ly: -50, x: 296, y: 11, r: 13, extra: true},
+        {code: "BTN_TL2", name: "LT", side: "left", ly: -10, x: 178, y: 10, r: 0},     // the trigger tab
+        {code: "BTN_TL", name: "LB", side: "left", ly: 28, x: 180, y: 28, r: 0},       // middle of the bumper band
+        {code: "BTN_THUMBL", name: "Left stick", side: "left", ly: 171, x: 210, y: 171, r: 70},
+        {code: "DPAD", name: "D-pad", side: "left", ly: 310, x: 315, y: 310, r: 69},
+        // right column (mirror image of the left on top)
+        {code: "BTN_GRIPR2", name: "R5", side: "right", ly: -50, x: 566, y: 11, r: 13, extra: true},
+        {code: "BTN_TR2", name: "RT", side: "right", ly: -10, x: 683, y: 10, r: 0},
+        {code: "BTN_TR", name: "RB", side: "right", ly: 28, x: 681, y: 28, r: 0},
+        // X: B is in its row, so up between Menu and Y, then out above Y
+        {code: "BTN_X", name: "X", side: "right", ly: 70, x: 593, y: 172, r: 30},
+        {code: "BTN_Y", name: "Y", side: "right", ly: 113, x: 650, y: 113, r: 30},
+        {code: "BTN_B", name: "B", side: "right", ly: 172, x: 709, y: 172, r: 30},
+        {code: "BTN_A", name: "A", side: "right", ly: 230, x: 650, y: 230, r: 30},
+        {code: "BTN_THUMBR", name: "Right stick", side: "right", ly: 305, x: 543, y: 305, r: 70},
         // top row
-        {code: "BTN_SELECT", name: "View", side: "topleft", route: "top", ly: -70, x: 327, y: 97, r: 18},
-        {code: "BTN_MODE", name: "Guide", side: "top", route: "top", ly: -125, x: 431, y: 122, r: 28},
-        {code: "BTN_START", name: "Menu", side: "topright", route: "top", ly: -70, x: 533, y: 97, r: 18},
+        {code: "BTN_SELECT", name: "View", side: "topleft", route: "top", ly: -85, x: 327, y: 97, r: 18},
+        {code: "BTN_MODE", name: "Guide", side: "top", route: "top", ly: -130, x: 431, y: 122, r: 28},
+        {code: "BTN_START", name: "Menu", side: "topright", route: "top", ly: -85, x: 533, y: 97, r: 18},
         // the back paddles: down from the paddle, then the label below the pad
         {code: "BTN_GRIPL", name: "L4", side: "below", route: "below", ly: 648, x: 325, y: 570, r: 42, extra: true},
         {code: "BTN_GRIPR", name: "R4", side: "below", route: "below", ly: 648, x: 535, y: 570, r: 42, extra: true}

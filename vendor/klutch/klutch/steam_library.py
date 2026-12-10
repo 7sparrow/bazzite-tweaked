@@ -138,18 +138,14 @@ APP_HINTS = re.compile(r"setup|install|uninstall|reshade|vortex|mod ?manager|\bd
 
 
 def guess_shortcut_kind(name, exe, start_dir=""):
-    """"game" or "app" for a non-Steam shortcut. Steam has no type for these, so: installers, setups, mod
-    managers, things run from Downloads -> app; Lutris games and exes inside a Games folder or a Wine prefix ->
-    game. Klutch lets the user move an entry when this is wrong."""
-    exe_l = exe.lower()
-    base = os.path.basename(exe_l)
-    if APP_HINTS.search(name) or APP_HINTS.search(base):
+    """"game" or "app" for a non-Steam shortcut. Steam has no type for these, so anything added to Steam is a game
+    unless its name or exe is clearly not one (installers, setups, mod managers, launchers, tools: APP_HINTS).
+    Where it lives (Downloads, a Wine prefix...) and what it runs (.exe, run.sh, lutris) don't matter. Klutch lets
+    the user move an entry when this is wrong."""
+    base = os.path.basename(exe.lower())
+    if APP_HINTS.search(name.strip()) or APP_HINTS.search(base):
         return "app"
-    if "/downloads/" in exe_l:
-        return "app"
-    if base == "lutris" or "/games/" in exe_l or "/drive_c/" in exe_l or "/steamapps/common/" in exe_l:
-        return "game"
-    return "game" if base.endswith(".exe") else "app"
+    return "game"
 
 
 def _parse_shortcuts(path):

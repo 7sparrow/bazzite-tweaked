@@ -33,7 +33,7 @@ Bazzite (stable + testing) with:
 - **Big Picture Display** KWin script (`/usr/share/kwin/scripts/bigpicture-display`), enabled per user in
   System Settings > KWin Scripts.
 - **Klutch** input remapper (`vendor/klutch` → `/usr/share/klutch`, user unit `klutch.service`, udev rules,
-  `/usr/libexec/klutch-pad`, sudo rule for `%wheel`). Third-party controller artwork is not included.
+  `/usr/libexec/klutch-pad`, sudo rule for `%wheel`), with its controller line art (GameSir/Valve, see `vendor/klutch/VENDORED.md`).
 - Build tools and packages: `build_files/packages.txt`, plus luciole-nightly (Terra) and the custom EDID.
 
 ## Build recap
