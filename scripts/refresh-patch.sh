@@ -34,7 +34,7 @@ for p in "$SET"/*.patch; do
   [ "$p" = "$TARGET" ] && break
   patch -p1 -s -f < "$p" || { echo "earlier patch $(basename "$p") does not apply"; exit 1; }
 done
-git add -A; git -c user.name=b -c user.email=b@localhost commit -qm before --allow-empty
+git add -A; git -c user.name=b -c user.email=b@localhost commit -qm before --allow-empty; git tag before
 patch -p1 -s -f < "$TARGET" || { echo "our $NAME does not apply to $N $V"; exit 1; }
 if ! patch -p1 -f --fuzz=2 --no-backup-if-mismatch -r "$T/rej" < "$T/delta.diff" > "$T/delta.log" 2>&1; then
   why "upstream's change does not apply to our port ($(grep -E 'FAILED|can.t find file|No file to patch' "$T/delta.log" | head -3 | tr '\n' ' '))"
