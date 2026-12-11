@@ -21,6 +21,10 @@ for p in "$REPO"/patches/low_latency_layer/*.patch; do
     echo "low_latency_layer: $(basename "$p") no longer applies to upstream $C (fixed upstream?): built without it" | tee -a "$OUT/WARN"
   fi
 done
+# link Vulkan-Utility-Libraries' SafeStruct statically: Fedora's -devel ships a .so too, which CMake's
+# Vulkan::SafeStruct picks, but that .so is only in the -devel package, so the layer would not load
+sed -i 's|^\(\s*\)Vulkan::SafeStruct\s*$|\1/usr/lib64/libVulkanSafeStruct.a|' "$W/src/CMakeLists.txt"
+grep -q '/usr/lib64/libVulkanSafeStruct.a' "$W/src/CMakeLists.txt" || { echo "SafeStruct link line not found"; exit 1; }
 # static C++ runtime: the layer loads inside Steam's runtime, whose libstdc++ is older
 cmake -S "$W/src" -B "$W/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
   -DCMAKE_SHARED_LINKER_FLAGS="-static-libstdc++ -static-libgcc" >/dev/null
@@ -29,4 +33,6 @@ DESTDIR="$OUT/root" cmake --install "$W/build"
 grep -q '"/usr/lib64/libVkLayer_KORTHOS_LowLatency.so"' "$OUT"/root/usr/share/vulkan/implicit_layer.d/low_latency_layer.json
 ! objdump -p "$OUT"/root/usr/lib64/libVkLayer_KORTHOS_LowLatency.so | grep -q 'NEEDED.*libstdc++' \
   || { echo "libstdc++ not static"; exit 1; }
+! objdump -p "$OUT"/root/usr/lib64/libVkLayer_KORTHOS_LowLatency.so | grep -q 'NEEDED.*libVulkan[A-Za-z]*\.so' \
+  || { echo "layer needs a Vulkan-Utility-Libraries .so (only in -devel): would not load"; exit 1; }
 echo "$note" | tee "$OUT/BUILT"; save_drift "$OUT"; find "$OUT/root" -type f; rm -rf "$W"
