@@ -1,8 +1,8 @@
 {
  "tag": "stable",
- "run_id": "48632920329",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48632920329",
- "time": "2026-12-10 19:58 UTC",
+ "run_id": "48817562498",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48817562498",
+ "time": "2026-12-11 15:54 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261207",
@@ -67,13 +67,15 @@
   "built": "kstacks2 for Plasma 6.8.4 (/usr/lib64/qt6/plugins/plasma/applets/org.kde.plasma.icontasks.kstacks2.so)"
  },
  "low_latency_layer": {
-  "built": "upstream 3138b14ebd059cd540444771dd184fbf7ead2a12 + fix-issue39-pending-cmdbufs.patch",
+  "built": "",
   "warn": ""
  },
  "lsfg_vk": {
   "built": "lsfg-vk-2.0.0.r19.gbdcea47 (sha256 172818c78135)"
  },
- "warnings": [],
+ "warnings": [
+  "low_latency_layer: build failed: not installed (Bazzite's package was removed)"
+ ],
  "upstream": {
   "kwin": {
    "01-bug521803-skip-shaper-lut": {
@@ -99,8 +101,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "open",
-    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
+    "state": "unknown",
+    "detail": ""
    }
   }
  }
