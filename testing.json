@@ -1,20 +1,20 @@
 {
  "tag": "testing",
- "run_id": "48632920329",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48632920329",
- "time": "2026-12-10 20:05 UTC",
+ "run_id": "48742657534",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48742657534",
+ "time": "2026-12-11 09:10 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261209.1",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261211",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261209.1",
-  "digest": "sha256:27a9dbf52ff8b95bd4115ec612379dee820abd3ea33e0f572e45233b2628ea4a"
+  "version": "testing-45.20261211",
+  "digest": "sha256:e8f53fd3cf1ff2dc875618a74944a1cf06a0785e4c530dc18288c9639a54de60"
  },
  "versions": {
   "kwin": "6.8.4-1.fc45",
   "mpv": "0.42.0",
-  "kernel": "7.3.6-ogc5.1.fc45.x86_64",
+  "kernel": "7.3.8-ogc1.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
   "lsfg_vk": "lsfg-vk-2.0.0.r19.gbdcea47.tar.xz",
   "xpad": "574ae4ee61f5",
@@ -59,7 +59,7 @@
    {
     "patch": "g7-paddles",
     "status": "applied",
-    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.6-ogc5.1.fc45.x86_64"
+    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.8-ogc1.1.fc45.x86_64"
    }
   ]
  },
@@ -79,8 +79,8 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "CONFIRMED",
-    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
+    "state": "unknown",
+    "detail": ""
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
