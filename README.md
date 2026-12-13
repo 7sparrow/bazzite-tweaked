@@ -21,8 +21,8 @@ Bazzite (stable + testing) with:
   at it with a system flatpak override. Re-runs on every Piper update; if no patch set applies, the
   override is removed and stock Piper runs.
 - **low_latency_layer** (Korthos Reflex/Anti-Lag, opt-in `LOW_LATENCY_LAYER=1`): built from the author's
-  repo (`main`) with `patches/low_latency_layer/` (issue #39 RDNA4 hang fix), replacing Bazzite's package.
-  If the fix stops applying it builds plain upstream and the run shows a warning.
+  repo at the commit in `patches/low_latency_layer/COMMIT` with the issue #39 GPU hang fix, replacing Bazzite's
+  package. Never shipped without the fix: if it stops applying, the image has no layer and the run warns.
 - **lsfg-vk**: the author's official prebuilt "latest git version" from builds.lsfg-vk.dev, unmodified
   (CC BY-NC-ND 4.0), 64- and 32-bit layers, lsfg-vk-ui/cli.
 - **xpad-g7** (GameSir G7 Pro 8K paddles + extras): latest github.com/paroj/xpad + `vendor/xpad-g7`, built per

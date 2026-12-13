@@ -176,9 +176,9 @@ jobs:
             || { echo "::warning::kstacks failed to build for Plasma ${{ steps.base.outputs.plasma }}"; rm -rf out/kstacks; }
 
       # --- low_latency_layer from the author's repo (optional, opt-in layer) ---
-      - name: low_latency_layer upstream commit
+      - name: low_latency_layer pinned commit
         id: llrev
-        run: echo "sha=$(git ls-remote https://github.com/Korthos-Software/low_latency_layer refs/heads/main | cut -f1)" | tee -a "$GITHUB_OUTPUT"
+        run: echo "sha=$(cat patches/low_latency_layer/COMMIT)" | tee -a "$GITHUB_OUTPUT"
       - name: Cache low_latency_layer (reuse an earlier build)
         uses: actions/cache@v4
         id: llayer
