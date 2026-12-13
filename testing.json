@@ -1,8 +1,8 @@
 {
  "tag": "testing",
- "run_id": "48817562498",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/48817562498",
- "time": "2026-12-11 16:01 UTC",
+ "run_id": "49097342818",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/49097342818",
+ "time": "2026-12-13 10:35 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261211",
@@ -16,7 +16,7 @@
   "mpv": "0.42.0",
   "kernel": "7.3.8-ogc1.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
-  "lsfg_vk": "lsfg-vk-2.0.0.r19.gbdcea47.tar.xz",
+  "lsfg_vk": "lsfg-vk-2.0.0.r20.g8619b49.tar.xz",
   "xpad": "574ae4ee61f5",
   "plasma": "6.8.4-1.fc45"
  },
@@ -67,14 +67,14 @@
   "built": "kstacks2 for Plasma 6.8.4 (/usr/lib64/qt6/plugins/plasma/applets/org.kde.plasma.icontasks.kstacks2.so)"
  },
  "low_latency_layer": {
-  "built": "",
+  "built": "upstream 3138b14ebd059cd540444771dd184fbf7ead2a12 + fix-issue39-pending-cmdbufs.patch, Vulkan-Utility-Libraries v1.4.363 static",
   "warn": ""
  },
  "lsfg_vk": {
-  "built": "lsfg-vk-2.0.0.r19.gbdcea47 (sha256 172818c78135)"
+  "built": "lsfg-vk-2.0.0.r20.g8619b49 (sha256 77e501b0786a)"
  },
  "warnings": [
-  "low_latency_layer: build failed: not installed (Bazzite's package was removed)"
+  "mesa-libEGL-devel: no Terra mesa-libEGL-devel 26.3.1-2.fc45 available"
  ],
  "upstream": {
   "kwin": {
@@ -101,8 +101,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
    }
   }
  }
