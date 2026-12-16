@@ -1,27 +1,27 @@
 {
  "tag": "stable",
- "run_id": "49097342818",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/49097342818",
- "time": "2026-12-13 10:26 UTC",
+ "run_id": "49824574940",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/49824574940",
+ "time": "2026-12-16 15:00 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261207",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261216",
  "failed_steps": [],
  "base": {
-  "version": "45.20261207",
-  "digest": "sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f"
+  "version": "45.20261216",
+  "digest": "sha256:830982fad9fdb9ffa3d3000102f9e129f8a1aa25f775c29c837fd63de7097392"
  },
  "versions": {
-  "kwin": "6.8.4-1.fc45",
+  "kwin": "6.8.4-2.fc45",
   "mpv": "0.42.0",
-  "kernel": "7.3.6-ogc4.1.fc45.x86_64",
+  "kernel": "7.3.8-ogc4.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
   "lsfg_vk": "lsfg-vk-2.0.0.r20.g8619b49.tar.xz",
   "xpad": "574ae4ee61f5",
-  "plasma": "6.8.4-1.fc45"
+  "plasma": "6.8.4-2.fc45"
  },
  "kwin": {
-  "built": "kwin 6.8.4-1.fc45 + 3 patch(es) from set 6.8.4",
+  "built": "kwin 6.8.4-2.fc45 + 3 patch(es) from set 6.8.4",
   "stock": "",
   "patches": [
    {
@@ -59,7 +59,7 @@
    {
     "patch": "g7-paddles",
     "status": "applied",
-    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.6-ogc4.1.fc45.x86_64"
+    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.8-ogc4.1.fc45.x86_64"
    }
   ]
  },
@@ -73,9 +73,7 @@
  "lsfg_vk": {
   "built": "lsfg-vk-2.0.0.r20.g8619b49 (sha256 77e501b0786a)"
  },
- "warnings": [
-  "mesa-libEGL-devel: no Terra mesa-libEGL-devel 26.3.1-2.fc45 available"
- ],
+ "warnings": [],
  "upstream": {
   "kwin": {
    "01-bug521803-skip-shaper-lut": {
