@@ -1,15 +1,15 @@
 {
  "tag": "testing",
- "run_id": "49711817950",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/49711817950",
- "time": "2026-12-16 03:48 UTC",
+ "run_id": "49824574940",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/49824574940",
+ "time": "2026-12-16 15:10 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261215.4",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261216.1",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261215.4",
-  "digest": "sha256:1e2320e96de6f68cc520650f4e88fd021a3f3576553834e8ace0bc35a021d190"
+  "version": "testing-45.20261216.1",
+  "digest": "sha256:a45088859a90be1b2c735d88901597aafd8135772b7b2fc06ef130d8843c2592"
  },
  "versions": {
   "kwin": "6.8.4-2.fc45",
@@ -99,8 +99,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
    }
   }
  }
