@@ -112,6 +112,25 @@ else
   skip "kstacks" "build failed against this Plasma: widget missing (panel shows a placeholder; pick the stock task manager or wait for a fix)"
 fi
 
+step "kwin-bfi (black frame insertion in KWin)"
+# BFI is in KWin itself (patch 04-kwin-bfi); off unless ~/.config/kwin-bfi.conf turns it on
+LIBKWIN=$(ls /usr/lib64/libkwin.so.6.* 2>/dev/null | head -1)
+if [ -n "$LIBKWIN" ] && grep -q "BFI: dark pictures on the compute queue" "$LIBKWIN"; then
+  if [ -f "$OUT/kwinbfi/BUILT" ]; then
+    cp -a "$OUT/kwinbfi/root/." /
+    mkdir -p /usr/share/kwin-bfi; : > /usr/share/kwin-bfi/kwin-has-bfi
+    # what the settings window may offer with this KWin (same checks as the local install)
+    { if grep -q "follow the frame sync" "$LIBKWIN"; then printf 'max_brightness=6.0\nframe_sync=2\n'; else printf 'max_brightness=4.0\nframe_sync=1\n'; fi
+      grep -q "dark level" "$LIBKWIN" && echo "dark_level=1"; true; } > /usr/share/kwin-bfi/features
+    python3 -c "import PyQt6.QtWidgets, PyQt6.QtQml, PyQt6.QtGui"
+    ok "kwin-bfi" "KWin with BFI ($(rpm -q kwin)) + $(built "$OUT/kwinbfi"); use: Steam launch option kwin-bfi %command%, settings: KWin BFI in the app menu"
+  else
+    warn "kwin-bfi" "KWin has BFI, but the launcher/limiter/settings window failed to build: BFI only by editing ~/.config/kwin-bfi.conf"
+  fi
+else
+  skip "kwin-bfi" "this KWin has no BFI (patch 04-kwin-bfi not applied): launcher and settings window not installed"
+fi
+
 step "Big Picture Display (KWin script)"
 [ -f /usr/share/kwin/scripts/bigpicture-display/contents/ui/main.qml ] || { echo "bigpicture script missing"; exit 1; }
 ok "Big Picture Display" "KWin script in /usr/share/kwin/scripts (enable/disable: System Settings > Window Management > KWin Scripts)"
@@ -200,7 +219,7 @@ if grep -q "firmware/edid/edid.bin" /tmp/initrd.list && grep -q 'drm.edid_firmwa
 else warn "Custom EDID" "edid.bin or its kernel argument missing"; fi
 
 step "Builder drift"
-drift=$(cat "$OUT"/kwin/DRIFT "$OUT"/mpv/DRIFT "$OUT"/llayer/DRIFT "$OUT"/amdgpu/*/DRIFT "$OUT"/xpad/DRIFT "$OUT"/kstacks/DRIFT 2>/dev/null | sort -u | tr '\n' ';' || true)
+drift=$(cat "$OUT"/kwin/DRIFT "$OUT"/mpv/DRIFT "$OUT"/llayer/DRIFT "$OUT"/amdgpu/*/DRIFT "$OUT"/xpad/DRIFT "$OUT"/kstacks/DRIFT "$OUT"/kwinbfi/DRIFT 2>/dev/null | sort -u | tr '\n' ';' || true)
 if [ -n "$drift" ]; then warn "Build environment" "no exact -devel match for some non-critical libs, compiled against newer: $drift"
 else ok "Build environment" "everything compiled against the exact package versions of this Bazzite base"; fi
 

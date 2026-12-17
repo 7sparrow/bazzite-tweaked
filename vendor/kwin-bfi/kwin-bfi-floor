@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""kwin-bfi-floor: switch one game between dark floors, each with the colour curve calibrated for it (live, ~0.25 s).
+
+  kwin-bfi-floor - <appid>      show what the game uses now and which calibrations exist
+  kwin-bfi-floor 0               dark_level 0    + the curve calibrated at floor 0
+  kwin-bfi-floor 0.05            dark_level 0.05 + the curve calibrated at floor 0.05
+  kwin-bfi-floor 0.05-new        a second calibration for the same floor (any name after the level)
+  kwin-bfi-floor 0.05 <appid>    the game (Steam app id; needed unless KWIN_BFI_APPID is set)
+
+Calibrations live in ~/.config/kwin-bfi-curves.conf as "floor<level> = <lit_curve>".
+Only dark_level_<appid> and lit_curve_<appid> in ~/.config/kwin-bfi.conf change; panel_boost stays yours to set.
+Back to the global curve: delete the lit_curve_<appid> line."""
+import os, re, sys
+
+CONF = os.path.expanduser("~/.config/kwin-bfi.conf")
+CURVES = os.path.expanduser("~/.config/kwin-bfi-curves.conf")
+
+
+def curves():
+    out = {}
+    if os.path.exists(CURVES):
+        for line in open(CURVES):
+            m = re.match(r"\s*floor([\d.]+(?:-[\w-]+)?)\s*=\s*(\S+)", line)
+            if m:
+                out[m[1]] = m[2]
+    return out
+
+
+def get(text, key):
+    m = re.search(rf"^{re.escape(key)}\s*=\s*([^#\n]*)", text, flags=re.M)
+    return m[1].strip() if m else None
+
+
+def put(text, key, value, app):
+    if re.search(rf"^{re.escape(key)}\s*=", text, flags=re.M):
+        return re.sub(rf"^{re.escape(key)}\s*=.*$", f"{key} = {value}", text, flags=re.M)
+    # after the game's last own line, else at the end
+    lines = text.rstrip("\n").split("\n")
+    idx = max((i for i, l in enumerate(lines) if re.match(rf"^\w+_{app}\s*=", l)), default=len(lines) - 1)
+    lines.insert(idx + 1, f"{key} = {value}")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    app = args[1] if len(args) > 1 else os.environ.get("KWIN_BFI_APPID", "")
+    if not app:
+        print("which game? kwin-bfi-floor <level> <steam app id> (or set KWIN_BFI_APPID)")
+        return 1
+    text = open(CONF).read()
+    cs = curves()
+    if not args or args[0] == "-":
+        dark = get(text, f"dark_level_{app}") or get(text, "dark_level")
+        cur = get(text, f"lit_curve_{app}")
+        trim = get(text, f"rgb_trim_{app}")
+        if cur and trim:  # compare without the trims
+            t = [float(x) for x in trim.split(",")]
+            cur = "/".join(",".join(f"{float(g) / f:.3f}" for g in ch.split(",")) for ch, f in zip(cur.split("/"), t))
+            cs = {k: "/".join(",".join(f"{float(g):.3f}" for g in ch.split(",")) for ch in v.split("/")) for k, v in cs.items()}
+            print(f"R/G/B trim: {trim}")
+        which = next((f"floor {k}" for k, v in cs.items() if v == cur), "own/global curve" if cur is None else "unknown curve")
+        print(f"game {app}: dark_level {dark}, colour curve = {which}")
+        print("calibrations: " + (", ".join(sorted(cs)) or "none"))
+        return 0
+    name = args[0]
+    try:
+        level = float(name.split("-")[0])
+    except ValueError:
+        print(__doc__)
+        return 2
+    if name not in cs:
+        print(f"no calibration '{name}'; have: " + ", ".join(sorted(cs)))
+        return 1
+    text = put(text, f"dark_level_{app}", f"{level:g}", app)
+    curve = cs[name]
+    trim = get(text, f"rgb_trim_{app}")  # the settings window's R/G/B trims stay on top of the new calibration
+    if trim:
+        t = [float(x) for x in trim.split(",")]
+        curve = "/".join(",".join(f"{float(g) * f:.4f}" for g in ch.split(",")) for ch, f in zip(curve.split("/"), t))
+    text = put(text, f"lit_curve_{app}", curve, app)
+    tmp = CONF + ".floor.tmp"
+    open(tmp, "w").write(text)
+    os.chmod(tmp, os.stat(CONF).st_mode & 0o777)
+    os.replace(tmp, CONF)  # in one step: KWin never reads half a file
+    print(f"game {app}: dark_level {level:g} + colour curve '{name}' (live)")
+    return 0
+
+
+sys.exit(main())

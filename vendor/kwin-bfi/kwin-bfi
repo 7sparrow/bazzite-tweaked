@@ -1,0 +1,14 @@
+#!/bin/bash
+# kwin-bfi %command%   (Steam launch options) runs a game with black frame insertion in the KDE desktop.
+# The image's KWin has BFI built in; it switches BFI on while this game is fullscreen. Settings: kwin-bfi-settings
+# or ~/.config/kwin-bfi.conf (live). Games added in the settings window get BFI without this launcher too.
+C="$HOME/.config/kwin-bfi.conf"
+[ $# -gt 0 ] || { echo "use: kwin-bfi <command>   (Steam launch options: kwin-bfi %command%)"; exit 1; }
+[ -f "$C" ] || sed 's/^enabled = .*/enabled = 1/' /usr/share/kwin-bfi/kwin-bfi.conf.example > "$C"
+val() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([a-z0-9.]*\).*/\1/p" "$C" | tail -1; }
+pm=$(val "present_mode_${SteamAppId:-none}"); [ -n "$pm" ] || pm=$(val present_mode); [[ $pm =~ ^(mailbox|fifo)$ ]] || pm=fifo
+# KWin finds the game by KWIN_BFI_LIMIT=1 in its environment; the limiter layer reads its frame cap from F
+F="/dev/shm/kwin-bfi-$(id -u)"; umask 077; printf '%12.4f %d %10u %12d\n' 0 0 0 0 > "$F"; umask 022   # no cap until KWin sees the game
+L="${XDG_RUNTIME_DIR:-/tmp}/kwin-bfi.log"; [ -f "$L" ] && mv -f "$L" "$L.old"
+export MESA_VK_WSI_PRESENT_MODE="${MESA_VK_WSI_PRESENT_MODE:-$pm}" KWIN_BFI_LIMIT=1 KWIN_BFI_FPS_FILE="$F"
+exec "$@"

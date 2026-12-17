@@ -1166,12 +1166,11 @@ Item {
                 liveOrder = { sid: sid, order: order };
             }
             itemMoved(sid, i, j);
-            // a new app in the first place becomes the base app right away, so the taskbar (and
-            // a running app's window) always matches the open stack
-            if (stacks[sid] && stacks[sid].baseapp && (i === 0 || j === 0) && order[0] !== stacks[sid].baseapp) {
-                setBaseApp(sid, order[0]);
-            }
+            // 12-17: a new app in the first place becomes the base app 0.5 s after the wheel
+            // rests (baseTimer), or on save/close, not mid-scroll: swapping the taskbar anchor
+            // while the fan moves cost smoothness
         }
+        baseTimer.restart();
     }
     function saveOrder(): void {
         const l = liveOrder;
@@ -1182,6 +1181,17 @@ Item {
             const d = stacks[l.sid];
             if (d && d.baseapp && l.order.length && l.order[0] !== d.baseapp) {
                 setBaseApp(l.sid, l.order[0]);   // a new app in the first place: the new base app
+            }
+        }
+    }
+    Timer {   // the base app follows the first place 0.2 s after the wheel rests
+        id: baseTimer
+        interval: 200
+        onTriggered: {
+            const l = core.liveOrder;
+            const d = l ? core.stacks[l.sid] : null;
+            if (d && d.baseapp && l.order.length && l.order[0] !== d.baseapp) {
+                core.setBaseApp(l.sid, l.order[0]);
             }
         }
     }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=KWin BFI
+GenericName=Black Frame Insertion Settings
+Comment=Global and per-game settings for black frame insertion
+Exec=/usr/bin/kwin-bfi-settings
+Icon=video-display
+Categories=Qt;KDE;Settings;
+Keywords=bfi;strobe;black frame insertion;kwin;
+StartupWMClass=kwin-bfi-settings

@@ -175,6 +175,20 @@ jobs:
           podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-kstacks.sh /src/out/kstacks \
             || { echo "::warning::kstacks failed to build for Plasma ${{ steps.base.outputs.plasma }}"; rm -rf out/kstacks; }
 
+      # --- kwin-bfi user side: limiter layer, launcher, settings window (optional; the KWin part is a KWin patch) ---
+      - name: Cache kwin-bfi (reuse an earlier build)
+        uses: actions/cache@v4
+        id: kwinbfi
+        with:
+          path: out/kwinbfi
+          key: kwinbfi-${{ steps.base.outputs.version }}-${{ hashFiles('vendor/kwin-bfi/**', 'scripts/build-kwin-bfi.sh', 'scripts/builder-lib.sh') }}
+      - name: Build kwin-bfi
+        id: kwinbfibuild
+        if: steps.kwinbfi.outputs.cache-hit != 'true'
+        run: |
+          podman run --rm -v "$PWD:/src" ${{ steps.base.outputs.image }} /src/scripts/build-kwin-bfi.sh /src/out/kwinbfi \
+            || { echo "::warning::kwin-bfi limiter/settings failed to build"; rm -rf out/kwinbfi; }
+
       # --- low_latency_layer from the author's repo (optional, opt-in layer) ---
       - name: low_latency_layer pinned commit
         id: llrev
@@ -251,6 +265,7 @@ jobs:
             echo "| lsfg-vk | ${{ steps.lsfgrev.outputs.file }} | $(c '${{ steps.lsfg.outputs.cache-hit }}') |"
             echo "| xpad-g7 | paroj/xpad ${{ steps.xpadrev.outputs.sha }} | $(c '${{ steps.xpad.outputs.cache-hit }}') |"
             echo "| kstacks | Plasma ${{ steps.base.outputs.plasma }} | $(c '${{ steps.kstacks.outputs.cache-hit }}') |"
+            echo "| kwin-bfi (limiter, settings) | base ${{ steps.base.outputs.version }} | $(c '${{ steps.kwinbfi.outputs.cache-hit }}') |"
             echo
             if [ -s report.md ]; then cat report.md; else echo "No image recap: the build stopped before the image was finished. Look for the red step above."; fi
           } >> "$GITHUB_STEP_SUMMARY"

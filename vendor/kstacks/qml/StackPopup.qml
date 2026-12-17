@@ -172,12 +172,7 @@ PlasmaCore.PopupPlasmaWindow {
 
                     x: (index % popup.columns) * popup.tile
                     y: Math.floor(index / popup.columns) * popup.tile
-                    Behavior on x {
-                        NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutQuad }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutQuad }
-                    }
+                    // 12-17: no glide on reorder, each scroll notch moves the tile at once (KWin-script feel)
                     width: popup.tile
                     height: popup.tile
                     focus: index === 0

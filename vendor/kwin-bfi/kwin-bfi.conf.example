@@ -1,0 +1,69 @@
+# KWin BFI test settings. Saved changes apply within about a quarter of a second while a game is running.
+# 1 = on, 0 = off
+enabled = 1
+# the frame rate you want with BFI, e.g. 80 (live). The screen gets a display mode with exactly the right refresh rate for it
+# (fps x multiplier), the game a frame cap. The screen goes black for a moment when the mode changes. KDE's settings stay as they
+# are, and come back when the game is closed. 0 = use the screen's refresh rate (168 Hz with multiplier 2 = 84 fps, 3 = 56 fps).
+# Above KDE's refresh rate, a faster mode of the monitor is used (170-180 Hz = 8 bit colour on this one)
+fps = 0
+# the same as refreshes per second instead of frames, only used with fps = 0
+strobe_hz = 0
+# 2 = one black refresh after each lit one, 3 = two, 4 = three (live)
+multiplier = 2
+# frame rate cap without V-Sync (live): auto = follows the strobe, 0 = none, or a number.
+# A cap in the launch options stays too, then the lower one counts.
+fps_cap = auto
+# with BFI switched off for a game (live): 0 = no frame rate cap, the game runs free. 1 = keep the same cap, for comparing
+cap_when_off = 0
+# how long before the refresh the newest game frame is picked, in microseconds (1000-6000)
+# higher = safer, lower = less delay
+lit_lead_us = 2500
+# one extra black refresh this often, in seconds, against image retention (0 = never)
+lcd_swap_s = 30
+# statistics every 5 s
+log = 1
+# only this monitor (empty = any)
+output =
+# each game frame is timed to be ready right before its lit refresh (live). 1 = on, 0 = only the frame cap.
+# Works with mailbox, adds no queue. Needs fps_cap = auto. (Old name: vsync, still works)
+frame_sync = 1
+# split screen for comparing: 1 = left side without BFI, right side with BFI (live). split_pos = where the line is, in percent
+split = 0
+split_pos = 50
+# brightness of the BFI picture (live): auto = follows the multiplier (2x BFI = 2, 3x = 3), highlights compressed smoothly to the
+# peak set in KDE. Or a number from 0.5 to 4: exactly that boost, highlights above the peak are cut off.
+brightness = auto
+# if BFI still looks dimmer (or brighter) than without it: 1.1 = 10% more. For all games, set once by eye (live)
+panel_boost = 1.0
+# mailbox or fifo. Read when a game starts, MESA_VK_WSI_PRESENT_MODE in the launch options wins. With fifo, use frame_sync = 0
+present_mode = fifo
+# highlights above the peak after the boost (live): auto = smooth with brightness = auto, cut off with a number. 1 = always smooth, 0 = always cut off
+smooth_highlights = auto
+# how highlights are handled (live): bfi = as above. mprt = Variable MPRT: per pixel the lit refresh gets the boost as far as the
+# peak allows, all colours scaled together (bright lights keep their colour), the rest goes into the dark refreshes. Uses the
+# compute queue for both pictures (one more GPU copy per game frame); smooth_highlights is not used then
+method = bfi
+# with method = mprt: nits one refresh may reach (live). 0 = the peak set in KDE. Lower = brighter highlights, softer there
+mprt_peak = 0
+# with method = mprt: radius in pixels (0-4) of the area that decides how each pixel's light is split between the lit and dark
+# refreshes (live). 0 = each pixel alone (grainy and colour patches on a grainy picture with this VA panel), 4 = smoothest
+mprt_smooth = 4
+# with method = mprt (live, 12-17): highlight hold. The panel loses light with BFI only while the dark refresh is black,
+# so the colour curve's boost makes MPRT highlights too bright. From mprt_hold_from screen nits on, highlights blend towards
+# "shown in every refresh, no boost" (= exactly as bright as BFI off, but without BFI's motion clarity), fully from
+# mprt_hold_full. 0 = off (old MPRT)
+mprt_hold_from = 0
+mprt_hold_full = 0
+# what the dark refreshes keep of the game's own brightness (live), 0 = black to 1. Higher = less flicker and less dark green tint
+# (monitor overdrive), but less sharp in motion. With brightness = auto the lit refreshes give up as much, so the average stays.
+# Same scale as DarkFloor in BFI Presenter. Costs one GPU copy per game frame
+dark_level = 0
+# VA panels (live): screen nits each lit colour keeps at least in the dark refreshes (or its own light if lower). Keeps the
+# crystals from going back to 0 V, which makes the next lit refresh start slow and tinted. Not a copy of the picture. 0 = off
+dark_bias = 0
+# VA (live): gain of the lit picture per colour channel by its own level, measured with the phone chart (phone/curve.py).
+# 8 gains per channel at 0.25 0.5 1 2 4 8 16 40 nits, R/G/B separated by /. lit_curve_on = 1 uses it (plain BFI and Variable MPRT; MPRT needs the 12-17 build)
+lit_curve = 1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1
+lit_curve_on = 0
+# 1 = make the dark pictures on the GPU's compute queue, past the game's own work (live). 0 = on the graphics queue, as before
+dark_compute = 1

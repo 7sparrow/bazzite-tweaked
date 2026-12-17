@@ -30,6 +30,13 @@ Bazzite (stable + testing) with:
   conflict (stock xpad, no paddles). `g7_extras=0` module option turns the extras off.
 - **kstacks** (Icons-only Task Manager with Stacks, `org.kde.plasma.icontasks.kstacks2`): `vendor/kstacks`,
   compiled against the image's exact Plasma every build.
+- **kwin-bfi** (black frame insertion in the KDE desktop): patch `04-kwin-bfi` in the KWin set (a fullscreen game
+  strobes through the display hardware, black refreshes from a compute queue), **off unless
+  `~/.config/kwin-bfi.conf` turns it on**. User side from `vendor/kwin-bfi`: `kwin-bfi %command%` (Steam launch
+  option), the settings window `kwin-bfi-settings` (app menu: KWin BFI; per-game settings, live), the frame
+  limiter layer `VK_LAYER_KWIN_BFI_limit` (acts only for games started with `kwin-bfi` or added in the settings
+  window; `DISABLE_KWIN_BFI_LIMIT=1` turns it off), `kwin-bfi-floor` (switches a game between dark floors with
+  their colour curves) and `/usr/share/kwin-bfi/kwin-bfi.conf.example`. Installed only when the built KWin has BFI.
 - **Big Picture Display** KWin script (`/usr/share/kwin/scripts/bigpicture-display`), enabled per user in
   System Settings > KWin Scripts.
 - **Klutch** input remapper (`vendor/klutch` → `/usr/share/klutch`, user unit `klutch.service`, udev rules,

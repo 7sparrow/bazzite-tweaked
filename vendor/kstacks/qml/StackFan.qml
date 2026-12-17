@@ -48,7 +48,9 @@ PlasmaCore.Dialog {
     property var slotOf: ({})
     // Glide clock. A plain timer, not Qt's animation clock: in plasmashell that clock isn't
     // reliably driven for this popup window (measured: 3 frames per glide, then a jump).
-    readonly property int glideDuration: Kirigami.Units.shortDuration
+    // 12-17: 0 = each scroll notch puts the app in its new place at once (as the KWin-script
+    // version did, which the user found smoother). Back to Kirigami.Units.shortDuration for the glide.
+    readonly property int glideDuration: 0
     property double clock: Date.now()
     property double glideUntil: 0
 
