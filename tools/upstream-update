@@ -277,7 +277,7 @@ def rebuild():
 # ---------------------------------------------------------------- notify
 def notify(head, lines, actions, urgent=False):
     cmd = ["notify-send", "-a", "bazzite-tweaked", "-i", "dialog-warning" if urgent else "system-software-update",
-           "-u", "critical" if urgent else "normal"]
+           "-u", "critical"]  # stays on screen until clicked
     for k, v in actions:
         cmd += ["-A", f"{k}={v}"]
     print(head + "\n" + re.sub("<[^>]+>", "", "\n".join(lines)))
@@ -297,7 +297,7 @@ def handle_improved(f):
     except Exception as e:
         notify(f"{name}: {label} changed", [f"🔧 {f['text']}", f"⚠️ could not download it: {e}"], [("open", "Details")])
         return
-    subprocess.run(["notify-send", "-a", "bazzite-tweaked", "-i", "system-software-update", f"{name}: {label} changed — testing it",
+    subprocess.run(["notify-send", "-u", "critical", "-a", "bazzite-tweaked", "-i", "system-software-update", f"{name}: {label} changed — testing it",
                     f"🔧 {f['text']}\nPorting the change to our patch and building {name} locally (takes a while)…"])
     ok, res, log = prepare(f["pkg"], f["patch"], diff, f["new_sha"], label)
     if ok:

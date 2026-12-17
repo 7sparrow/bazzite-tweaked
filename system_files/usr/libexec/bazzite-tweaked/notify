@@ -238,7 +238,7 @@ def main():
         elif res.startswith("error"):
             body += f"\n⚠️ Auto-update failed: {res[7:]}"
     cmd = ["notify-send", "-a", "bazzite-tweaked", "-i", "dialog-warning" if bad else "system-software-update",
-           "-u", "critical" if bad else "normal"] + actions + [head, body]
+           "-u", "critical"]  # critical = stays on screen until clicked, for every build + actions + [head, body]
     try:
         r = subprocess.run(["timeout", "3600"] + cmd, capture_output=True, text=True)
         choice = r.stdout.strip()
