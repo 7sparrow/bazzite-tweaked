@@ -1,11 +1,11 @@
 {
  "tag": "testing",
- "run_id": "50132249733",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50132249733",
- "time": "2026-12-17 19:13 UTC",
- "result": "success",
- "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261217.1",
+ "run_id": "50132534652",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50132534652",
+ "time": "2026-12-17 20:13 UTC",
+ "result": "cancelled",
+ "pushed": false,
+ "image": "",
  "failed_steps": [],
  "base": {
   "version": "testing-45.20261217.1",
@@ -15,13 +15,13 @@
   "kwin": "6.8.4-2.fc45",
   "mpv": "0.42.0",
   "kernel": "7.3.9-ogc1.1.fc45.x86_64",
-  "low_latency_layer": "3138b14ebd05",
-  "lsfg_vk": "lsfg-vk-2.0.0.r20.g8619b49.tar.xz",
-  "xpad": "574ae4ee61f5",
+  "low_latency_layer": "",
+  "lsfg_vk": "",
+  "xpad": "",
   "plasma": "6.8.4-2.fc45"
  },
  "kwin": {
-  "built": "kwin 6.8.4-2.fc45 + 3 patch(es) from set 6.8.4",
+  "built": "",
   "stock": "",
   "patches": [
    {
@@ -38,40 +38,33 @@
     "patch": "03-clamp-after-encode",
     "status": "applied",
     "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "04-kwin-bfi",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
    }
   ]
  },
  "mpv": {
-  "built": "mpv 0.42.0-1 + 1 patch(es) from set 0.42.0",
+  "built": "",
   "stock": "",
-  "patches": [
-   {
-    "patch": "bypass-kde-scaling",
-    "status": "applied",
-    "detail": "applies to mpv 0.42.0"
-   }
-  ]
+  "patches": []
  },
  "xpad": {
-  "built": "xpad 574ae4e + G7 changes (g7-4)",
+  "built": "",
   "stock": "",
-  "patches": [
-   {
-    "patch": "g7-paddles",
-    "status": "applied",
-    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.9-ogc1.1.fc45.x86_64"
-   }
-  ]
+  "patches": []
  },
  "kstacks": {
-  "built": "kstacks2 for Plasma 6.8.4 (/usr/lib64/qt6/plugins/plasma/applets/org.kde.plasma.icontasks.kstacks2.so)"
+  "built": ""
  },
  "low_latency_layer": {
-  "built": "upstream 3138b14ebd059cd540444771dd184fbf7ead2a12 + fix-issue39-pending-cmdbufs.patch, Vulkan-Utility-Libraries v1.4.363 static",
+  "built": "",
   "warn": ""
  },
  "lsfg_vk": {
-  "built": "lsfg-vk-2.0.0.r20.g8619b49 (sha256 77e501b0786a)"
+  "built": ""
  },
  "warnings": [],
  "upstream": {
@@ -79,8 +72,8 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "CONFIRMED",
+    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
@@ -89,6 +82,12 @@
     "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
    },
    "03-clamp-after-encode": {
+    "ref": "none",
+    "included": false,
+    "state": "unknown",
+    "detail": "our own patch, no upstream counterpart"
+   },
+   "04-kwin-bfi": {
     "ref": "none",
     "included": false,
     "state": "unknown",
