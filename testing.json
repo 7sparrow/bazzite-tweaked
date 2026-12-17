@@ -1,20 +1,20 @@
 {
  "tag": "testing",
- "run_id": "49824574940",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/49824574940",
- "time": "2026-12-16 15:10 UTC",
+ "run_id": "50022438221",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50022438221",
+ "time": "2026-12-17 10:03 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261216.1",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261217",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261216.1",
-  "digest": "sha256:a45088859a90be1b2c735d88901597aafd8135772b7b2fc06ef130d8843c2592"
+  "version": "testing-45.20261217",
+  "digest": "sha256:ce3b0865e06a39edcf28b1291c902d7a1008a7f6f288cfe487f832f466acd426"
  },
  "versions": {
   "kwin": "6.8.4-2.fc45",
   "mpv": "0.42.0",
-  "kernel": "7.3.8-ogc4.1.fc45.x86_64",
+  "kernel": "7.3.9-ogc1.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
   "lsfg_vk": "lsfg-vk-2.0.0.r20.g8619b49.tar.xz",
   "xpad": "574ae4ee61f5",
@@ -59,7 +59,7 @@
    {
     "patch": "g7-paddles",
     "status": "applied",
-    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.8-ogc4.1.fc45.x86_64"
+    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.9-ogc1.1.fc45.x86_64"
    }
   ]
  },
