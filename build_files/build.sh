@@ -122,6 +122,8 @@ if [ -n "$LIBKWIN" ] && grep -q "BFI: dark pictures on the compute queue" "$LIBK
     # what the settings window may offer with this KWin (same checks as the local install)
     { if grep -q "follow the frame sync" "$LIBKWIN"; then printf 'max_brightness=6.0\nframe_sync=2\n'; else printf 'max_brightness=4.0\nframe_sync=1\n'; fi
       grep -q "dark level" "$LIBKWIN" && echo "dark_level=1"; true; } > /usr/share/kwin-bfi/features
+    # the settings window needs PyQt6 (also in packages.txt, but that step runs later)
+    rpm -q python3-pyqt6 >/dev/null 2>&1 || dnf5 -y install python3-pyqt6
     python3 -c "import PyQt6.QtWidgets, PyQt6.QtQml, PyQt6.QtGui"
     ok "kwin-bfi" "KWin with BFI ($(rpm -q kwin)) + $(built "$OUT/kwinbfi"); use: Steam launch option kwin-bfi %command%, settings: KWin BFI in the app menu"
   else

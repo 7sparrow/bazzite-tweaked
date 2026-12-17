@@ -33,7 +33,7 @@ gnome-boxes
 kcron
 openssl3-libs.i686
 wlogout
-# --- Klutch (vendor/klutch) runtime ---
+# --- Klutch (vendor/klutch) runtime; python3-pyqt6 also kwin-bfi settings (its step installs it early) ---
 python3-pyqt6
 python3-evdev
 python3-jeepney
