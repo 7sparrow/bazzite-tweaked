@@ -1,11 +1,11 @@
 {
  "tag": "testing",
- "run_id": "50132534652",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50132534652",
- "time": "2026-12-17 20:13 UTC",
- "result": "cancelled",
- "pushed": false,
- "image": "",
+ "run_id": "50147448120",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50147448120",
+ "time": "2026-12-17 20:52 UTC",
+ "result": "success",
+ "pushed": true,
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261217.1",
  "failed_steps": [],
  "base": {
   "version": "testing-45.20261217.1",
@@ -15,13 +15,13 @@
   "kwin": "6.8.4-2.fc45",
   "mpv": "0.42.0",
   "kernel": "7.3.9-ogc1.1.fc45.x86_64",
-  "low_latency_layer": "",
-  "lsfg_vk": "",
-  "xpad": "",
+  "low_latency_layer": "3138b14ebd05",
+  "lsfg_vk": "lsfg-vk-2.0.0.r20.g8619b49.tar.xz",
+  "xpad": "574ae4ee61f5",
   "plasma": "6.8.4-2.fc45"
  },
  "kwin": {
-  "built": "",
+  "built": "kwin 6.8.4-2.fc45 + 4 patch(es) from set 6.8.4",
   "stock": "",
   "patches": [
    {
@@ -47,24 +47,36 @@
   ]
  },
  "mpv": {
-  "built": "",
+  "built": "mpv 0.42.0-1 + 1 patch(es) from set 0.42.0",
   "stock": "",
-  "patches": []
+  "patches": [
+   {
+    "patch": "bypass-kde-scaling",
+    "status": "applied",
+    "detail": "applies to mpv 0.42.0"
+   }
+  ]
  },
  "xpad": {
-  "built": "",
+  "built": "xpad 574ae4e + G7 changes (g7-4)",
   "stock": "",
-  "patches": []
+  "patches": [
+   {
+    "patch": "g7-paddles",
+    "status": "applied",
+    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.9-ogc1.1.fc45.x86_64"
+   }
+  ]
  },
  "kstacks": {
-  "built": ""
+  "built": "kstacks2 for Plasma 6.8.4 (/usr/lib64/qt6/plugins/plasma/applets/org.kde.plasma.icontasks.kstacks2.so)"
  },
  "low_latency_layer": {
-  "built": "",
+  "built": "upstream 3138b14ebd059cd540444771dd184fbf7ead2a12 + fix-issue39-pending-cmdbufs.patch, Vulkan-Utility-Libraries v1.4.363 static",
   "warn": ""
  },
  "lsfg_vk": {
-  "built": ""
+  "built": "lsfg-vk-2.0.0.r20.g8619b49 (sha256 77e501b0786a)"
  },
  "warnings": [],
  "upstream": {
