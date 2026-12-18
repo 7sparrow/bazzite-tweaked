@@ -152,10 +152,12 @@ static void decide(void)
     }
     if (mode != 2) return;
     // BFI switched off for the game (when it starts): nothing of kwin-bfi applies, so the game keeps its own present mode.
-    // The cap is 0 then anyway, KWin writes that
+    // The cap is 0 then anyway, KWin writes that. The global "enabled" is the master switch, then the game's own one
     char enabled[16] = "0";
-    confValue(text, "enabled", app, enabled, sizeof(enabled));
-    if (atoi(enabled) == 0) return;
+    if (!confValue(text, "enabled", "", enabled, sizeof(enabled)) || atoi(enabled) == 0) return;
+    char own[16] = "1";
+    confValue(text, "enabled", app, own, sizeof(own));
+    if (atoi(own) == 0) return;
     // the launcher sets MESA_VK_WSI_PRESENT_MODE, here the layer does it; one in the launch options wins
     if (getenv("MESA_VK_WSI_PRESENT_MODE")) return;
     char value[32] = "fifo";

@@ -11,7 +11,7 @@ pm=$(val "present_mode_${SteamAppId:-none}"); [ -n "$pm" ] || pm=$(val present_m
 F="/dev/shm/kwin-bfi-$(id -u)"; umask 077; printf '%12.4f %d %10u %12d\n' 0 0 0 0 > "$F"; umask 022   # no cap until KWin sees the game
 L="${XDG_RUNTIME_DIR:-/tmp}/kwin-bfi.log"; [ -f "$L" ] && mv -f "$L" "$L.old"
 # BFI switched off for the game: nothing of kwin-bfi applies, so it keeps its own present mode
-en=$(val "enabled_${SteamAppId:-none}"); [ -n "$en" ] || en=$(val enabled)
-[ "${en:-0}" = 0 ] || export MESA_VK_WSI_PRESENT_MODE="${MESA_VK_WSI_PRESENT_MODE:-$pm}"
+en=$(val enabled); own=$(val "enabled_${SteamAppId:-none}")   # global = master switch, then the game's own
+[ "${en:-0}" = 0 ] || [ "${own:-1}" = 0 ] || export MESA_VK_WSI_PRESENT_MODE="${MESA_VK_WSI_PRESENT_MODE:-$pm}"
 export KWIN_BFI_LIMIT=1 KWIN_BFI_FPS_FILE="$F"
 exec "$@"

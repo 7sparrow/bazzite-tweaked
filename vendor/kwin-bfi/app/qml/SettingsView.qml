@@ -130,10 +130,16 @@ QQC2.ScrollView {
         Group {
             title: view.global ? "Global Settings" : view.gameName
             SettingRow {
+                id: enabledRow
                 app: view.app; keys: ["enabled"]
                 title: "Black frame insertion"
-                description: view.global ? "For the games added here, and games started with kwin-bfi" : "Off: nothing of kwin-bfi applies to this game (no black frames, no frame rate cap, its own present mode)"
-                QQC2.Switch { checked: view.on("enabled"); onToggled: view.set("enabled", checked ? 1 : 0) }
+                // the global switch is the master: off = no BFI for any game, on = each game's own switch decides
+                readonly property bool globalOn: backend.revision >= 0 && parseFloat(backend.value("", "enabled")) > 0
+                readonly property bool ownOn: backend.revision >= 0 && (!backend.isOwn(view.app, "enabled") || view.on("enabled"))
+                description: view.global ? "Master switch for every game. Off: no BFI anywhere. On: each game's own switch decides"
+                    : !globalOn ? "Global BFI is off, so this game gets none either. Its own switch is kept for when global is on"
+                    : "Off: nothing of kwin-bfi applies to this game (no black frames, no frame rate cap, its own present mode)"
+                QQC2.Switch { checked: view.global ? view.on("enabled") : enabledRow.ownOn; onToggled: view.set("enabled", checked ? 1 : 0) }
             }
             SettingRow {
                 visible: view.global

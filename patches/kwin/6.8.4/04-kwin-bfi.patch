@@ -16,7 +16,7 @@ new file mode 100644
 index 0000000..b925f08
 --- /dev/null
 +++ b/src/backends/drm/drm_bfi.cpp
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,297 @@
 +/*
 +    Local experiment: black frame insertion for a directly scanned out fullscreen game.
 +    SPDX-License-Identifier: GPL-2.0-or-later
@@ -188,6 +188,14 @@ index 0000000..b925f08
 +                ordered << line;
 +            }
 +        }
++        // the global "enabled" is the master switch: off = BFI off for every game, on = each game's own switch decides
++        bool globalEnabled = false;
++        for (const QString &line : std::as_const(ordered)) {
++            const QString text = line.section(QLatin1Char('#'), 0, 0);
++            if (text.section(QLatin1Char('='), 0, 0).trimmed() == QLatin1String("enabled")) {
++                globalEnabled = text.section(QLatin1Char('='), 1).trimmed().toInt() != 0;
++            }
++        }
 +        ordered += forGame;
 +        bool automatic = false;
 +        std::optional<bool> smooth;
@@ -277,6 +285,7 @@ index 0000000..b925f08
 +                next.output = value;
 +            }
 +        }
++        next.enabled = next.enabled && globalEnabled;
 +        if (next.fps > 0) {
 +            next.strobeHz = next.fps * (next.blackFrames + 1);
 +            next.fpsCap = -1;
