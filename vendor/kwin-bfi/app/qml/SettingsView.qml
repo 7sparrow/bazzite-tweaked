@@ -132,7 +132,7 @@ QQC2.ScrollView {
             SettingRow {
                 app: view.app; keys: ["enabled"]
                 title: "Black frame insertion"
-                description: view.global ? "For the games added here, and games started with kwin-bfi" : "Off: no black frames, the screen's own refresh rate" + (view.on("cap_when_off") ? ". The frame rate cap stays" : " and no frame rate cap")
+                description: view.global ? "For the games added here, and games started with kwin-bfi" : "Off: nothing of kwin-bfi applies to this game (no black frames, no frame rate cap, its own present mode)"
                 QQC2.Switch { checked: view.on("enabled"); onToggled: view.set("enabled", checked ? 1 : 0) }
             }
             SettingRow {
@@ -247,16 +247,6 @@ QQC2.ScrollView {
                     options: [{ text: "Automatic", value: "auto" }, { text: "None", value: "0" }, { text: "Fixed", value: "1" }]
                     current: view.v("fps_cap") === "auto" ? "auto" : view.n("fps_cap") > 0 ? "1" : "0"
                     onChosen: value => view.set("fps_cap", value === "1" ? Math.max(10, Math.floor(view.strobe / view.multiplier + 0.01)) : value)
-                }
-            }
-            SettingRow {
-                app: view.app; keys: ["cap_when_off"]
-                title: "Frame rate cap with BFI off"
-                description: "When black frame insertion is switched off for a game"
-                Choice {
-                    options: [{ text: "None", value: "0" }, { text: "Same as with BFI", value: "1" }]
-                    current: view.on("cap_when_off") ? "1" : "0"
-                    onChosen: value => view.set("cap_when_off", value)
                 }
             }
             SettingRow {

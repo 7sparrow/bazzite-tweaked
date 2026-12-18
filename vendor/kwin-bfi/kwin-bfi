@@ -10,5 +10,8 @@ pm=$(val "present_mode_${SteamAppId:-none}"); [ -n "$pm" ] || pm=$(val present_m
 # KWin finds the game by KWIN_BFI_LIMIT=1 in its environment; the limiter layer reads its frame cap from F
 F="/dev/shm/kwin-bfi-$(id -u)"; umask 077; printf '%12.4f %d %10u %12d\n' 0 0 0 0 > "$F"; umask 022   # no cap until KWin sees the game
 L="${XDG_RUNTIME_DIR:-/tmp}/kwin-bfi.log"; [ -f "$L" ] && mv -f "$L" "$L.old"
-export MESA_VK_WSI_PRESENT_MODE="${MESA_VK_WSI_PRESENT_MODE:-$pm}" KWIN_BFI_LIMIT=1 KWIN_BFI_FPS_FILE="$F"
+# BFI switched off for the game: nothing of kwin-bfi applies, so it keeps its own present mode
+en=$(val "enabled_${SteamAppId:-none}"); [ -n "$en" ] || en=$(val enabled)
+[ "${en:-0}" = 0 ] || export MESA_VK_WSI_PRESENT_MODE="${MESA_VK_WSI_PRESENT_MODE:-$pm}"
+export KWIN_BFI_LIMIT=1 KWIN_BFI_FPS_FILE="$F"
 exec "$@"

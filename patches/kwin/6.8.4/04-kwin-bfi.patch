@@ -16,7 +16,7 @@ new file mode 100644
 index 0000000..b925f08
 --- /dev/null
 +++ b/src/backends/drm/drm_bfi.cpp
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,288 @@
 +/*
 +    Local experiment: black frame insertion for a directly scanned out fullscreen game.
 +    SPDX-License-Identifier: GPL-2.0-or-later
@@ -226,8 +226,6 @@ index 0000000..b925f08
 +                next.litCurveOn = value.toInt() != 0;
 +            } else if (key == QLatin1String("dark_bias")) {
 +                next.darkBias = std::clamp(value.toDouble(), 0.0, 20.0);
-+            } else if (key == QLatin1String("cap_when_off")) {
-+                next.capWhenOff = value.toInt() != 0;
 +            } else if (key == QLatin1String("fps")) {
 +                next.fps = std::clamp(value.toDouble(), 0.0, 500.0);
 +            } else if (key == QLatin1String("frame_sync") || key == QLatin1String("vsync")) { // vsync: the old name
@@ -312,7 +310,7 @@ new file mode 100644
 index 0000000..d416c44
 --- /dev/null
 +++ b/src/backends/drm/drm_bfi.h
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,91 @@
 +/*
 +    Local experiment: black frame insertion for a directly scanned out fullscreen game.
 +    SPDX-License-Identifier: GPL-2.0-or-later
@@ -345,7 +343,6 @@ index 0000000..d416c44
 +    std::array<float, 24> litCurve{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 +    bool litCurveOn = false;
 +    double darkBias = 0; // VA: screen nits each lit channel keeps at least in the dark refreshes (or its own if lower), 0 = off
-+    bool capWhenOff = false; // with BFI switched off for the game: true = keep the cap, false = the game runs free
 +    bool frameSync = false; // the limiter times the game's frames to arrive shortly before their lit refresh
 +    int litLeadUs = 2500; // how long before the refresh the newest game frame is picked
 +    int lcdSwapSeconds = 30; // one extra black refresh this often, against LCD image retention. 0 = never
@@ -3545,7 +3542,7 @@ index 3a69f8d..cd304cc 100644
          m_next.needsModesetProperties = m_pending.needsModesetProperties = false;
          m_commitThread->addCommit(std::move(partialUpdate));
          return {};
-@@ -102,6 +107,110 @@ std::expected<void, OutputError> DrmPipeline::present(const QList<OutputLayer *>
+@@ -102,6 +107,109 @@ std::expected<void, OutputError> DrmPipeline::present(const QList<OutputLayer *>
      }
  }
  
@@ -3605,9 +3602,8 @@ index 3a69f8d..cd304cc 100644
 +        const double strobeFps = strobeRate / 1000.0 / (settings.blackFrames + 1);
 +        BfiSettings::setGameFps(settings.fpsCap >= 0 ? settings.fpsCap : strobeFps, gameInSync);
 +    } else if (!settings.enabled && m_output && BfiSettings::hasGame(m_output->name())) {
-+        // switched off: no cap (0), unless cap_when_off keeps the same one, so that comparing is fair
-+        const double strobeFps = (settings.strobeHz <= 0 ? strobeRate / 1000.0 : settings.strobeHz) / (settings.blackFrames + 1);
-+        BfiSettings::setGameFps(!settings.capWhenOff ? 0 : settings.fpsCap >= 0 ? settings.fpsCap : strobeFps, false);
++        // switched off for the game: nothing of kwin-bfi applies, so no cap either
++        BfiSettings::setGameFps(0, false);
 +    }
 +    if (!black) {
 +        BfiSettings::setGameGrid(std::nullopt);

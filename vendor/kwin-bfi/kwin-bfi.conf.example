@@ -13,8 +13,6 @@ multiplier = 2
 # frame rate cap without V-Sync (live): auto = follows the strobe, 0 = none, or a number.
 # A cap in the launch options stays too, then the lower one counts.
 fps_cap = auto
-# with BFI switched off for a game (live): 0 = no frame rate cap, the game runs free. 1 = keep the same cap, for comparing
-cap_when_off = 0
 # how long before the refresh the newest game frame is picked, in microseconds (1000-6000)
 # higher = safer, lower = less delay
 lit_lead_us = 2500

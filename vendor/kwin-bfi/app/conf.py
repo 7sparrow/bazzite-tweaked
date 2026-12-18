@@ -10,7 +10,7 @@ DEFAULTS = {  # what KWin uses when a key is missing
     "enabled": "0", "fps": "0", "strobe_hz": "0", "multiplier": "2", "fps_cap": "auto", "lit_lead_us": "2500",
     "lcd_swap_s": "30", "log": "1", "output": "", "frame_sync": "0", "split": "0", "split_pos": "50",
     "brightness": "1", "panel_boost": "1.0", "present_mode": "fifo", "smooth_highlights": "auto",
-    "dark_level": "0", "method": "bfi", "mprt_peak": "0", "mprt_smooth": "4", "cap_when_off": "0",
+    "dark_level": "0", "method": "bfi", "mprt_peak": "0", "mprt_smooth": "4",
     "lit_curve_on": "0", "lit_curve": "1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1",
     # not read by KWin: the R/G/B trims the settings window has multiplied into lit_curve (to show them and take them out again)
     "rgb_trim": "1,1,1",
