@@ -1,8 +1,8 @@
 {
  "tag": "stable",
- "run_id": "50251849405",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50251849405",
- "time": "2026-12-18 08:24 UTC",
+ "run_id": "50261110473",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50261110473",
+ "time": "2026-12-18 09:41 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261217",
@@ -110,8 +110,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "open",
-    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
+    "state": "unknown",
+    "detail": ""
    }
   }
  }
