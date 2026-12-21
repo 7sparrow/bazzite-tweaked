@@ -1,18 +1,18 @@
 {
  "tag": "stable",
- "run_id": "50261110473",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50261110473",
- "time": "2026-12-18 09:41 UTC",
+ "run_id": "50754392345",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50754392345",
+ "time": "2026-12-21 07:59 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261217",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261221",
  "failed_steps": [],
  "base": {
-  "version": "45.20261217",
-  "digest": "sha256:7821924c4293a09bae235d560367bd2626e7602dbbc8700e6a995d91ed77b006"
+  "version": "45.20261221",
+  "digest": "sha256:f4657136464032661431b24559223ad54e7a1f5181ab5c8718eae0a55259f94c"
  },
  "versions": {
-  "kwin": "6.8.4-2.fc45",
+  "kwin": "6.8.4-3.fc45",
   "mpv": "0.42.0",
   "kernel": "7.3.9-ogc1.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
@@ -21,7 +21,7 @@
   "plasma": "6.8.4-2.fc45"
  },
  "kwin": {
-  "built": "kwin 6.8.4-2.fc45 + 4 patch(es) from set 6.8.4",
+  "built": "kwin 6.8.4-3.fc45 + 4 patch(es) from set 6.8.4",
   "stock": "",
   "patches": [
    {
@@ -84,8 +84,8 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "CONFIRMED",
-    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
+    "state": "unknown",
+    "detail": ""
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
@@ -110,8 +110,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
    }
   }
  }
