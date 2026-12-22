@@ -13,7 +13,9 @@ SPECIAL = {"WHEEL_UP": "Wheel ↑", "WHEEL_DOWN": "Wheel ↓", "BTN_SIDE": "Back
            "BTN_DPAD_UP": "D-pad ↑", "BTN_DPAD_DOWN": "D-pad ↓", "BTN_DPAD_LEFT": "D-pad ←",
            "BTN_DPAD_RIGHT": "D-pad →",
            # extra pad buttons: rear paddles L4/R4, top extras L5/R5
-           "BTN_GRIPL": "L4", "BTN_GRIPR": "R4", "BTN_GRIPL2": "L5", "BTN_GRIPR2": "R5"}
+           "BTN_GRIPL": "L4", "BTN_GRIPR": "R4", "BTN_GRIPL2": "L5", "BTN_GRIPR2": "R5",
+           "BTN_TRIGGER_HAPPY": "M",   # the G7's M button (xpad-g7)
+           "KILL_WINDOW": "Kill window"}
 
 
 def pretty(name):

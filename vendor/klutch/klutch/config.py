@@ -7,7 +7,7 @@ import tomllib
 
 from . import konnect, profiles
 from .devices import DETECT
-from .names import code_name, resolve, resolve_with
+from .names import PAD_BTNS, code_name, resolve, resolve_with
 
 ACTIONS = ("remap", "double", "long", "cycle", "combo")
 MODES = ("instant", "undo", "delayed", "passthrough")
@@ -178,6 +178,18 @@ def _button(b, i, kind, action, timing, defaults, seen):
             "single_after": float(b["single_after_ms"]) / 1000 if double and "single_after_ms" in b else None}
 
 
+def kill_buttons(cfg):
+    """[kill_window] confirm / cancel: the controller buttons that pick or cancel while KILL_WINDOW's window picker is
+    open (default A and B). Returns (confirm code, cancel code, (their names))."""
+    own = cfg.get("kill_window", {})
+    names = (str(own.get("confirm", "A")), str(own.get("cancel", "B")))
+    codes = [resolve(n, "controller") for n in names]
+    if codes[0] == codes[1] or any(c not in PAD_BTNS for c in codes):
+        raise ValueError("[kill_window]: confirm and cancel must be two different controller buttons (not LT, RT or "
+                         "the D-pad)")
+    return codes[0], codes[1], names
+
+
 def load(path, game=None, window=None):
     """Returns (mode, [binding dicts], settings); raises ValueError on mistakes.
     game: the game GameSir Konnect has loaded; window: the focused window (both pick the active profile).
@@ -219,6 +231,7 @@ def load(path, game=None, window=None):
                 "names": {str(k).lower(): str(v) for k, v in dev_cfg.get("names", {}).items()},
                 "konnect": bool(cfg.get("integrations", {}).get("gamesir_konnect", False)),
                 "hide_pad": bool(cfg.get("integrations", {}).get("hide_pad_from_steam", False)),
+                "kill_buttons": kill_buttons(cfg),
                 "konnect_status": konnect.status_file(cfg),
                 "preset": preset.get("name") if preset else None, "preset_source": source}
     return mode, binds, settings

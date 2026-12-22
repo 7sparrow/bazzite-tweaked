@@ -31,6 +31,10 @@ Any keyboard, mouse or Xbox-style controller works without the optional parts.
 | Combo | while one input is held, another sends a key instead (any devices, the scroll wheel too) | `klutch/actions/combo.py` |
 | Several on one button | single press + double tap + long press on the same button | `klutch/actions/multi.py` |
 
+**Kill window** (type it as what a button sends, `KILL_WINDOW` in the file): opens KWin's window picker; put the
+crosshair on a stuck window and press A to force-close it, B to cancel. A and B only do that while the picker is open.
+Other buttons: `[kill_window] confirm / cancel` in the bindings file. The desktop and panels are never closed.
+
 ## Requirements
 
 - Linux, Python 3.11+, and your user allowed to read /dev/input and write /dev/uinput

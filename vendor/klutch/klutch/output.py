@@ -7,7 +7,8 @@ keys alternating between two keyboards badly. KDE also ignores keyboard keys com
 from evdev import UInput, ecodes as e
 
 from .devices import HAT_AXES, OWN_PREFIX, TRIGGER_AXES
-from .names import ALL_KEYS, MOUSE_BTNS, PAD_AXIS_BTNS, PAD_BTNS, keys_of
+from .names import ALL_KEYS, KILL_WINDOW, MOUSE_BTNS, PAD_AXIS_BTNS, PAD_BTNS, keys_of
+from .window_kill import WindowKiller
 
 # Klutch's own USB ids. evdev's default (0001:0001) is shared with other remappers, and Steam names controllers by
 # id, so it would show Klutch's pad under another program's name.
@@ -104,8 +105,11 @@ class Router:
 
     def __init__(self, uis, keys_ui):
         self.uis, self.keys_ui = uis, keys_ui   # uis: {kind: virtual device}, filled in as devices are grabbed
+        self.killer = WindowKiller()
 
     def __call__(self, code):
+        if code == KILL_WINDOW:
+            return self.killer
         if code < e.BTN_MISC:
             return self.uis.get("keyboard") or self.keys_ui
         if code in MOUSE_BTNS:

@@ -86,6 +86,17 @@ with = "R4"
 send = ["LEFTSHIFT", "TAB"]
 hold_ms = 900            # fire only after both are held this long
 
+[[bind]]                 # Kill window: pick a stuck window with the crosshair and force-close it. Any button or action
+device = "controller"    # can send it. While the crosshair is open (and only then) A = close, B = cancel.
+action = "long"
+tap = "BTN_TRIGGER_HAPPY"   # the G7's M button
+send = "KILL_WINDOW"
+ms = 500
+
+# [kill_window]          # other buttons for that (not LT, RT or the D-pad)
+# confirm = "A"
+# cancel = "B"
+
 # --- profiles: bindings that apply on top of the ones above (same button = replaced) ---
 
 [[preset]]

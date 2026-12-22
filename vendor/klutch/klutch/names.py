@@ -8,6 +8,8 @@ from evdev import ecodes as e
 # Pseudo codes for the scroll wheel, usable as the second input of a combo.
 WHEEL_UP, WHEEL_DOWN = -1, -2
 WHEEL_NAMES = {WHEEL_UP: "WHEEL_UP", WHEEL_DOWN: "WHEEL_DOWN"}
+# Not a key but something Klutch does, usable as an output: pick a window and force-close it (window_kill.py).
+KILL_WINDOW = -3
 
 # --- mouse ---
 MOUSE_BTNS = list(range(e.BTN_LEFT, e.BTN_TASK + 1))
@@ -37,6 +39,8 @@ def code_name(code):
     """evdev code -> its name ("KEY_A", "BTN_A", "WHEEL_UP"); a number for buttons evdev has no name for."""
     if code in WHEEL_NAMES:
         return WHEEL_NAMES[code]
+    if code == KILL_WINDOW:
+        return "KILL_WINDOW"
     n = e.KEY.get(code) or e.BTN.get(code) or str(code)
     if isinstance(n, (list, tuple)):
         # Prefer the Xbox label (BTN_Y) over the position name (BTN_WEST).
@@ -58,6 +62,8 @@ def resolve(name, kind):
     """Button name from the bindings file -> code. Short names prefer the binding's own device ("BACK" is the
     View button on a controller and the back thumb button on a mouse). Raises ValueError for unknown names."""
     n = str(name).strip().upper().replace(" ", "_")
+    if n == "KILL_WINDOW":
+        return KILL_WINDOW
     if n.isdigit():  # buttons without an evdev name (some mice report 280-287)
         return int(n)
     full = e.ecodes.get(n)

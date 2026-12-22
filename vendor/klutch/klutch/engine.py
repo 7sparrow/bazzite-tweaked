@@ -25,7 +25,7 @@ from .devices import open_sources
 from .grabber import Grabber, pad_kind_from, wait_until_released
 from .pad_hider import PADS, PadHider
 from .names import WHEEL_DOWN, WHEEL_UP, code_name
-from .output import Router, make_keys_device
+from .output import Router, emit_keys, make_keys_device
 from .seen_buttons import SeenButtons
 
 CONFIG_CHECK_SECS = 0.25
@@ -96,6 +96,7 @@ class Engine:
             self.axes = AxisButtons(self.bindings.is_bound)
             self.grabber.attach_initial()
             print()
+            self.route.killer.set_buttons(*self.current[2]["kill_buttons"])
             self.apply(*self.current[:2])
             stop = f"in {self.args.seconds:.0f}s or on Ctrl+C" if self.args.seconds else "on Ctrl+C"
             print(f"\nEdit and save {self.config_path} to change bindings live. Stops {stop}.")
@@ -124,6 +125,8 @@ class Engine:
         if settings is not None:
             self.grabber.set_disabled(settings["disabled"])
             self.hide_pad = settings.get("hide_pad", False)
+            if "kill_buttons" in settings:
+                self.route.killer.set_buttons(*settings["kill_buttons"])
         lines = self.bindings.apply(mode, binds, self.grabber.uis, self.sources)
         print("Bindings:", flush=True)
         print("\n".join(lines) or "  (no bindings)", flush=True)
@@ -379,6 +382,13 @@ class Engine:
         if kind == "mouse" and ((ev.type == e.EV_KEY and ev.value == 1 and ev.code >= e.BTN_MISC) or
                                 (ev.type == e.EV_REL and ev.code == e.REL_HWHEEL)):
             self.seen_buttons.note(d.name, ev.code if ev.type == e.EV_KEY else "tilt")
+        if kind == "controller" and ev.type == e.EV_KEY:
+            key = self.route.killer.key_for(ev.code, ev.value)
+            if key is not None:     # the window picker is open: this press is for it, not for the game
+                if key:
+                    for value in (1, 0):
+                        emit_keys(self.route, key, value)
+                return
         if ev.type == e.EV_KEY and self._combo_key(kind, ev):
             return
         if ev.type == e.EV_REL and ev.code in (e.REL_WHEEL, e.REL_WHEEL_HI_RES) and not self.paused \
