@@ -142,6 +142,26 @@ QQC2.ScrollView {
                 QQC2.Switch { checked: view.global ? view.on("enabled") : enabledRow.ownOn; onToggled: view.set("enabled", checked ? 1 : 0) }
             }
             SettingRow {
+                // 12-19: the most important timing setting. Too low = a frame now and then just misses its lit refresh,
+                // the next one replaces it = a repeat + a skip = judder. 0 = automatic (steering)
+                app: view.app; keys: ["lead_us"]
+                title: "Frame timing headroom"
+                description: view.n("lead_us") > 0
+                    ? "Release frames this early. Too low = judder, higher = more delay" + (view.on("frame_sync") ? "" : ". Needs Frame sync (Frame Rate section)")
+                    : "0 = KWin adjusts it while playing. A fixed value is usually smoother"
+                QQC2.Slider {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+                    from: 0; to: 14; stepSize: 0.5; snapMode: QQC2.Slider.SnapAlways
+                    value: view.n("lead_us") / 1000
+                    onMoved: { view.set("lead_us", Math.round(value * 1000)); value = Qt.binding(() => view.n("lead_us") / 1000) }
+                }
+                QQC2.Label {
+                    text: view.n("lead_us") > 0 ? (view.n("lead_us") / 1000).toFixed(1) + " ms" : "Automatic"
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+            SettingRow {
                 visible: view.global
                 title: "Screen"
                 description: "The only screen that BFI is used on"
@@ -250,8 +270,9 @@ QQC2.ScrollView {
                     onValueModified: { view.set("fps_cap", value); value = Qt.binding(() => view.n("fps_cap")) }
                 }
                 Choice {
-                    options: [{ text: "Automatic", value: "auto" }, { text: "None", value: "0" }, { text: "Fixed", value: "1" }]
-                    current: view.v("fps_cap") === "auto" ? "auto" : view.n("fps_cap") > 0 ? "1" : "0"
+                    // 12-18 (user): "None" removed - an uncapped game can't be strobed (frames would never line up with the lit refreshes)
+                    options: [{ text: "Automatic", value: "auto" }, { text: "Fixed", value: "1" }]
+                    current: view.n("fps_cap") > 0 && view.v("fps_cap") !== "auto" ? "1" : "auto"
                     onChosen: value => view.set("fps_cap", value === "1" ? Math.max(10, Math.floor(view.strobe / view.multiplier + 0.01)) : value)
                 }
             }
@@ -296,22 +317,14 @@ QQC2.ScrollView {
         Group {
             title: "Brightness"
             SettingRow {
-                app: view.app; keys: ["brightness"]
-                title: "Mode"
-                description: view.autoBrightness ? (view.v("method") === "mprt" ? "Follows the multiplier and dark level; highlights go into the dark refresh (Highlight method)" : "Follows the multiplier and compresses bright highlights smoothly") : "Exactly this boost. Highlights above the screen's peak are cut off"
-                Choice {
-                    options: [{ text: "Automatic", value: "auto" }, { text: "Fixed", value: "fixed" }]
-                    current: view.autoBrightness ? "auto" : "fixed"
-                    onChosen: value => view.set("brightness", value === "auto" ? "auto" : view.num(Math.min(backend.maxBrightness, view.autoLit * view.n("panel_boost")), 2))
-                }
-            }
-            SettingRow {
                 id: boost
                 readonly property string key: view.autoBrightness ? "panel_boost" : "brightness"
                 readonly property real result: Math.min(backend.maxBrightness, view.autoBrightness ? view.autoLit * view.n("panel_boost") : view.n("brightness"))
                 app: view.app; keys: view.autoBrightness ? ["panel_boost"] : []
                 title: view.autoBrightness ? "Extra boost" : "Boost"
-                description: view.autoBrightness ? "If the picture still looks darker than without BFI" : "1x = the game's own brightness in each lit refresh"
+                // 12-18 (user): Mode row cut, brightness is always automatic (a hand-set fixed value still works from the file)
+                description: view.autoBrightness ? "85% = calibrated, as bright as without BFI. Lower if BFI looks brighter, higher if darker"
+                    : "1x = the game's own brightness in each lit refresh (set by hand in kwin-bfi.conf)"
                 QQC2.Slider {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 11
                     from: 0.5
@@ -328,10 +341,28 @@ QQC2.ScrollView {
                 }
             }
             SettingRow {
+                // 12-18 (user): gamma per game only, steps of 5 %. KWin: gamma below KDE's SDR white, per channel, before the curve
+                visible: !view.global
+                app: view.app; keys: ["gamma"]
+                title: "Gamma"
+                description: "100% = as the game sends it. Lower = brighter overall, darks lifted most. Black, white and highlights stay"
+                NumberBox {
+                    // 12-18 (user): shown as the gamma itself, 100% = 1.0 (default); lower = brighter shadows. KWin minimum 0.5 = 50%
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 5.5
+                    from: 50; to: 100; stepSize: 5
+                    value: Math.round((view.n("gamma") || 1) * 100)
+                    textFromValue: (v, locale) => v + "%"
+                    valueFromText: (text, locale) => { const x = parseInt(text.replace("+", "")); return isNaN(x) ? 100 : Math.round(x / 5) * 5 }
+                    onValueModified: { view.set("gamma", view.num(value / 100, 2)); value = Qt.binding(() => Math.round((view.n("gamma") || 1) * 100)) }
+                }
+            }
+            SettingRow {
                 app: view.app; keys: ["dark_level"]
                 visible: backend.darkLevelReady
                 title: "Dark level"
-                description: "What the dark refreshes keep of the game's own brightness. Higher = less flicker and dark green tint, but less sharp in motion. 0% = black"
+                readonly property string floor: { backend.revision; return backend.calibratedFloor(view.app) }
+                description: "Light kept in the dark refresh. Higher = less flicker, less sharp"
+                    + (floor === "" ? "" : ". Changing it loads the colours measured at " + floor + "%")
                 QQC2.Slider {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 11
                     from: 0; to: 1; stepSize: 0.05
@@ -346,7 +377,7 @@ QQC2.ScrollView {
                 title: "Highlight method"
                 description: view.v("method") === "mprt"
                     ? "Variable MPRT: bright spots keep their colour; light the screen can't show in the lit refresh goes into the dark one (a bit softer there only)"
-                    : "BFI: everything flashes; spots above the peak are compressed or cut off (below)"
+                    : "BFI: the whole picture flashes"
                 Choice {
                     options: [{ text: "BFI", value: "bfi" }, { text: "Variable MPRT", value: "mprt" }]
                     current: view.v("method") === "mprt" ? "mprt" : "bfi"
@@ -356,52 +387,20 @@ QQC2.ScrollView {
             SettingRow {
                 // lit_curve: per-channel gains measured with the colorimeter (colorimeter/calib*.py), written to the file
                 // by the calibration only; here just on/off
+                // 12-18 (user): the 3D LUT (lut, lut_strength) is shown here in the text, not as its own control
+                readonly property string lutName: view.v("lut").split("/").pop()
                 readonly property bool loaded: view.v("lit_curve").split(/[,\/]/).some(x => Math.abs(parseFloat(x) - 1) > 0.001)
                 app: view.app; keys: ["lit_curve_on"]
                 title: "Colour correction"
                 description: !loaded ? "No colorimeter calibration in kwin-bfi.conf yet"
-                    : view.v("method") === "mprt" ? "Colorimeter-calibrated curve, applied before MPRT's lit/dark split (needs the KWin build from 12-17; calibrated with plain BFI)"
-                    : "Colorimeter-calibrated curve: dark and mid tones with BFI get the brightness and colour of the picture without it (calibrated at dark level 0)"
+                    : "Colorimeter-measured: colours match BFI off. "
+                      + (lutName === "" || lutName === "identity.cube" ? "Colour table: none" : "Colour table: " + lutName.replace(".cube", "")
+                         + (view.n("lut_strength") > 0 && view.n("lut_strength") < 1 ? " at " + Math.round(view.n("lut_strength") * 100) + "%" : ""))
+                      + (view.v("method") === "mprt" ? ". Measured with plain BFI" : "")
                 Choice {
                     options: [{ text: "Off", value: "0" }, { text: "On", value: "1" }]
                     current: view.on("lit_curve_on") ? "1" : "0"
                     onChosen: value => view.set("lit_curve_on", value)
-                }
-            }
-            SettingRow {
-                // R/G/B trim: scales one channel of this game's colour curve (all levels), live. Steps of ~1.7 % (KWin's resolution)
-                id: trimRow
-                readonly property var steps: backend.revision >= 0 ? backend.trimSteps(view.app) : [0, 0, 0]
-                visible: !view.global
-                enabled: view.on("lit_curve_on")
-                app: view.app; keys: ["rgb_trim"]
-                customUndo: true
-                onUndoRequested: backend.resetTrim(view.app)
-                title: "Colour trim (R / G / B)"
-                description: !view.on("lit_curve_on") ? "Needs Colour correction on"
-                    : "More or less red, green or blue on top of the calibration, at every brightness. Live, steps of 1.7 %"
-                Repeater {
-                    model: [{ name: "R", color: "#e5534b" }, { name: "G", color: "#57ab5a" }, { name: "B", color: "#539bf5" }]
-                    delegate: RowLayout {
-                        required property var modelData
-                        required property int index
-                        spacing: Kirigami.Units.smallSpacing
-                        QQC2.Label { text: modelData.name; color: modelData.color; font.bold: true }
-                        NumberBox {
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 5.5
-                            from: -20; to: 20; stepSize: 1
-                            value: trimRow.steps[index]
-                            textFromValue: (v, locale) => {
-                                const pct = Math.round((Math.pow(2, v / 40) - 1) * 1000) / 10
-                                return (pct > 0 ? "+" : "") + pct.toFixed(1) + "%"
-                            }
-                            valueFromText: (text, locale) => {
-                                const pct = parseFloat(text.replace("%", "").replace("+", ""))
-                                return isNaN(pct) ? 0 : Math.round(40 * Math.log2(1 + pct / 100))
-                            }
-                            onValueModified: { backend.setTrimSteps(view.app, index, value); value = Qt.binding(() => trimRow.steps[index]) }
-                        }
-                    }
                 }
             }
             SettingRow {
@@ -431,20 +430,6 @@ QQC2.ScrollView {
                 QQC2.Label { text: view.n("mprt_smooth") > 0 ? String(view.n("mprt_smooth")) : "Off"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6; horizontalAlignment: Text.AlignRight }
             }
             SettingRow {
-                // highlights (12-17): compressed in the lit picture, one factor for R/G/B, nothing clipped; live
-                app: view.app; keys: ["highlights"]
-                visible: view.v("method") !== "mprt"
-                title: "Bright highlights"
-                description: view.v("highlights") === "clip"
-                    ? "Old way: each colour is rounded off near the peak by itself, the brightest parts go flat and can change colour"
-                    : "What doesn't fit in the lit refresh is squeezed into the room left, keeping clouds, edges and colours. Darker parts stay exactly as they are"
-                Choice {
-                    options: [{ text: "Keep detail", value: "compress" }, { text: "Old roll-off", value: "clip" }]
-                    current: view.v("highlights") === "clip" ? "clip" : "compress"
-                    onChosen: value => view.set("highlights", value)
-                }
-            }
-            SettingRow {
                 id: kneeRow
                 app: view.app; keys: ["highlight_knee"]
                 visible: view.v("method") !== "mprt" && view.v("highlights") !== "clip"
@@ -459,8 +444,8 @@ QQC2.ScrollView {
                 readonly property real litBoost: Math.min(backend.maxBrightness, view.autoBrightness ? view.autoLit * view.n("panel_boost") : view.n("brightness"))
                 readonly property real exact: peak > 0 && litBoost > 1 ? view.n("highlight_knee") * peak / (litBoost * topGain) : 0
                 title: "Highlight detail vs brightness"
-                description: (exact > 0 ? "Exactly as without BFI up to about " + Math.round(exact) + " nits, brighter parts are compressed. " : "")
-                    + "Left: compression starts earlier, more detail in clouds and around white objects. Right: brighter, less detail"
+                description: (exact > 0 ? "Exact up to " + Math.round(exact) + " nits, then compressed. " : "")
+                    + "Left = more cloud detail, right = brighter"
                 QQC2.Slider {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 11
                     from: 0.3; to: 0.95; stepSize: 0.05
@@ -474,8 +459,8 @@ QQC2.ScrollView {
                 app: view.app; keys: ["highlight_source"]
                 visible: view.v("method") !== "mprt" && view.v("highlights") !== "clip"
                 title: "Game's brightest highlight"
-                description: "The most the game sends. Automatic = the peak set in KDE" + (kneeRow.peak > 0 ? " (" + Math.round(kneeRow.peak) + " nits)" : "")
-                    + ", which games normally use. Set it if the game has its own peak setting higher than that"
+                description: "Automatic = KDE's peak" + (kneeRow.peak > 0 ? " (" + Math.round(kneeRow.peak) + " nits)" : "")
+                    + ". Set it only if the game's own peak is higher"
                 NumberBox {
                     visible: view.n("highlight_source") > 0
                     from: 100; to: 10000; stepSize: 50
@@ -486,17 +471,6 @@ QQC2.ScrollView {
                     options: [{ text: "Automatic", value: "0" }, { text: "Set", value: "1" }]
                     current: view.n("highlight_source") > 0 ? "1" : "0"
                     onChosen: value => view.set("highlight_source", value === "1" ? String(Math.round(kneeRow.peak > 0 ? kneeRow.peak : 1000)) : "0")
-                }
-            }
-            SettingRow {
-                app: view.app; keys: ["smooth_highlights"]
-                visible: view.v("method") !== "mprt" && view.v("highlights") === "clip"
-                title: "Highlights above the peak"
-                description: "What happens to spots that the boost makes brighter than the screen can show"
-                Choice {
-                    options: [{ text: "Follow the mode", value: "auto" }, { text: "Compress", value: "1" }, { text: "Cut off", value: "0" }]
-                    current: view.v("smooth_highlights")
-                    onChosen: value => view.set("smooth_highlights", value)
                 }
             }
         }
@@ -510,10 +484,12 @@ QQC2.ScrollView {
                 Choice {
                     options: [{ text: "Mailbox", value: "mailbox" }, { text: "FIFO (V-Sync)", value: "fifo" }]
                     current: view.v("present_mode")
-                    onChosen: value => view.set("present_mode", value)
+                    // 12-18 (user): frame sync does nothing useful with FIFO -> choosing FIFO also switches it off, and the row hides
+                    onChosen: value => { view.set("present_mode", value); if (value === "fifo" && view.on("frame_sync")) view.set("frame_sync", 0) }
                 }
             }
             SettingRow {
+                visible: view.v("present_mode") !== "fifo"
                 app: view.app; keys: ["frame_sync"]
                 title: "Frame sync"
                 description: "Times each game frame to be ready right before its lit refresh, for less delay"
@@ -522,10 +498,9 @@ QQC2.ScrollView {
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.smallSpacing
-                visible: view.on("frame_sync") && (!backend.frameSyncFixed || view.v("present_mode") === "fifo")
+                visible: view.on("frame_sync") && !backend.frameSyncFixed && view.v("present_mode") !== "fifo"
                 type: Kirigami.MessageType.Warning
-                text: !backend.frameSyncFixed ? "Frame sync causes judder in the installed version. Leave it off until the fixed version is installed."
-                    : "Frame sync is meant for Mailbox. With FIFO, leave it off."
+                text: "Frame sync causes judder in the installed version. Leave it off until the fixed version is installed."
             }
             SettingRow {
                 app: view.app; keys: ["lit_lead_us"]
@@ -543,6 +518,117 @@ QQC2.ScrollView {
                     horizontalAlignment: Text.AlignRight
                 }
             }
+            SettingRow {
+                // 12-19 late pick (drm_commit_thread.cpp bfiLatePick): a new frame whose corrected picture is almost done gets a
+                // bounded extra wait instead of waiting a whole cycle. 2 = shadow: only logs how many it would have caught
+                id: latePickRow
+                app: view.app; keys: ["late_pick"]
+                readonly property int mode: Math.round(view.n("late_pick"))
+                title: "Late pick"
+                description: mode === 1
+                    ? "When a new frame's colour-corrected picture isn't quite done at the normal pick time, wait for it until the cutoff below instead of showing it a whole cycle later. Never shows an unfinished picture"
+                    : mode === 2
+                    ? "Test: nothing changes on screen, the statistics log counts how many late pictures it would have caught"
+                    : "Off: a picture that isn't done at the normal pick time waits for the next lit refresh"
+                Choice {
+                    options: [{ text: "Off", value: "0" }, { text: "Test only", value: "2" }, { text: "On", value: "1" }]
+                    current: String(latePickRow.mode)
+                    onChosen: value => view.set("late_pick", value)
+                }
+            }
+            SettingRow {
+                visible: latePickRow.mode !== 0
+                app: view.app; keys: ["late_pick_margin_us"]
+                title: "Late pick cutoff"
+                description: "The last moment before the lit refresh to still take the picture. Lower = catches more, too low = the display can miss the refresh (then it pauses itself for 30 s). Never below KWin's own minimum"
+                QQC2.Slider {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+                    from: 0.5; to: Math.max(1, view.n("lit_lead_us") / 1000 - 0.1); stepSize: 0.05; snapMode: QQC2.Slider.SnapAlways
+                    value: view.n("late_pick_margin_us") / 1000
+                    onMoved: { view.set("late_pick_margin_us", Math.round(value * 1000)); value = Qt.binding(() => view.n("late_pick_margin_us") / 1000) }
+                }
+                QQC2.Label {
+                    text: (view.n("late_pick_margin_us") / 1000).toFixed(2) + " ms"
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+            SettingRow {
+                // 12-19: frame warp (drm_bfi_warp.h): a lit refresh without a new game frame shows the last picture moved
+                // ahead along the motion instead of the same picture again. 2 = make the pictures but never show them (cost test)
+                id: warpRow
+                app: view.app; keys: ["frame_warp"]
+                readonly property int mode: Math.round(view.n("frame_warp"))
+                title: "Fill missed frames (frame warp)"
+                description: mode === 1
+                    ? "When the game misses a lit refresh, show its last frame moved ahead along the motion instead of repeating it. Costs a little GPU time while it is active"
+                    : mode === 2
+                    ? "Test: the moved frames are made (GPU cost) but never shown. The statistics log shows how many would have been used"
+                    : "Off: a missed lit refresh repeats the last frame"
+                Choice {
+                    options: [{ text: "Off", value: "0" }, { text: "Test only", value: "2" }, { text: "On", value: "1" }]
+                    current: String(warpRow.mode)
+                    onChosen: value => view.set("frame_warp", value)
+                }
+            }
+            SettingRow {
+                visible: warpRow.mode !== 0 && !view.on("warp_force")
+                app: view.app; keys: ["warp_min_rate"]
+                title: "Frame warp starts at"
+                description: "Turns on when the game makes at least this share of the frame rate and frames go missing. Off again 5 % below it, or after 2 s without missing frames"
+                QQC2.Slider {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+                    from: 50; to: 95; stepSize: 1; snapMode: QQC2.Slider.SnapAlways
+                    value: view.n("warp_min_rate")
+                    onMoved: { view.set("warp_min_rate", Math.round(value)); value = Qt.binding(() => view.n("warp_min_rate")) }
+                }
+                QQC2.Label {
+                    text: Math.round(view.n("warp_min_rate")) + " %" + (view.n("fps") > 0 ? " (" + view.num(view.n("fps") * view.n("warp_min_rate") / 100, 1) + " fps)" : "")
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+            SettingRow {
+                visible: warpRow.mode !== 0
+                app: view.app; keys: ["warp_ahead"]
+                title: "Frame warp look-ahead"
+                description: "How far the filled frame is moved, in game frames. 0.5 = halfway to where the next frame would be"
+                QQC2.Slider {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+                    from: 0.25; to: 1; stepSize: 0.05; snapMode: QQC2.Slider.SnapAlways
+                    value: view.n("warp_ahead")
+                    onMoved: { view.set("warp_ahead", view.num(value, 2)); value = Qt.binding(() => view.n("warp_ahead")) }
+                }
+                QQC2.Label {
+                    text: view.n("warp_ahead").toFixed(2) + " frame"
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+            SettingRow {
+                visible: warpRow.mode !== 0
+                app: view.app; keys: ["warp_max_shift"]
+                title: "Frame warp largest move"
+                description: "The most any part of the picture may move, as a share of the screen width/height. Limits tearing-like errors on fast motion"
+                QQC2.Slider {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+                    from: 0; to: 10; stepSize: 0.5; snapMode: QQC2.Slider.SnapAlways
+                    value: view.n("warp_max_shift") * 100
+                    onMoved: { view.set("warp_max_shift", view.num(value / 100, 3)); value = Qt.binding(() => view.n("warp_max_shift") * 100) }
+                }
+                QQC2.Label {
+                    text: view.num(view.n("warp_max_shift") * 100, 1) + " %"
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+            SettingRow {
+                visible: warpRow.mode !== 0
+                app: view.app; keys: ["warp_force"]
+                title: "Frame warp always active (testing)"
+                description: "Ignores the start rule: every missed lit refresh is filled, at any frame rate. Costs GPU time all the time"
+                QQC2.Switch { checked: view.on("warp_force"); onToggled: view.set("warp_force", checked ? 1 : 0) }
+            }
         }
 
         Group {
@@ -550,13 +636,46 @@ QQC2.ScrollView {
             SettingRow {
                 app: view.app; keys: ["lcd_swap_s"]
                 title: "Image retention protection"
-                description: "One extra black refresh every so many seconds. You may see it as a short dark flash. 0 = off"
+                description: "Every so many seconds the lit refreshes move to the other LCD polarity, against a ghost image. 0 = off"
                 NumberBox {
                     from: 0; to: 3600; stepSize: 5; editable: true
                     value: view.n("lcd_swap_s")
                     textFromValue: value => value === 0 ? "Off" : value + " s"
                     valueFromText: text => parseInt(text) || 0
                     onValueModified: { view.set("lcd_swap_s", value); value = Qt.binding(() => view.n("lcd_swap_s")) }
+                }
+            }
+            SettingRow {
+                // 12-19 LCD swap fade (drm_commit_thread.cpp bfiSwapStep, after BFI Presenter's Immediate saver)
+                id: lcdModeRow
+                visible: view.n("lcd_swap_s") > 0
+                app: view.app; keys: ["lcd_swap_mode"]
+                readonly property int mode: Math.round(view.n("lcd_swap_mode"))
+                title: "How it moves"
+                description: mode === 1
+                    ? "Fade: BFI fades to a steady picture for a moment, moves there, and fades back. No dark flash; motion is a little softer for a fraction of a second. BFI method only (Variable MPRT and the split use the black refresh)"
+                    : "Black refresh: one extra black refresh. Quick, but visible as a short dark flash"
+                Choice {
+                    options: [{ text: "Black refresh", value: "0" }, { text: "Fade", value: "1" }]
+                    current: String(lcdModeRow.mode)
+                    onChosen: value => view.set("lcd_swap_mode", value)
+                }
+            }
+            SettingRow {
+                visible: view.n("lcd_swap_s") > 0 && lcdModeRow.mode === 1
+                app: view.app; keys: ["lcd_swap_fade_ms"]
+                title: "Fade length"
+                description: "Each half of the fade (out, then back). Longer = gentler but softer for longer, shorter = quicker but easier to notice"
+                QQC2.Slider {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+                    from: 40; to: 400; stepSize: 10; snapMode: QQC2.Slider.SnapAlways
+                    value: view.n("lcd_swap_fade_ms")
+                    onMoved: { view.set("lcd_swap_fade_ms", Math.round(value)); value = Qt.binding(() => view.n("lcd_swap_fade_ms")) }
+                }
+                QQC2.Label {
+                    text: Math.round(view.n("lcd_swap_fade_ms")) + " ms"
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                    horizontalAlignment: Text.AlignRight
                 }
             }
             SettingRow {

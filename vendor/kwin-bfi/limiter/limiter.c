@@ -23,7 +23,7 @@
 #define MAX 64
 #define KEY(h) (*(void **)(h))
 typedef struct { void *key; VkInstance instance; PFN_vkGetInstanceProcAddr gipa; PFN_vkDestroyInstance destroy; } Inst;
-typedef struct { void *key; PFN_vkGetDeviceProcAddr gdpa; PFN_vkDestroyDevice destroy; PFN_vkQueuePresentKHR present; PFN_vkCreateSwapchainKHR swapchain; } Dev;
+typedef struct { void *key; PFN_vkGetDeviceProcAddr gdpa; PFN_vkDestroyDevice destroy; PFN_vkQueuePresentKHR present; PFN_vkCreateSwapchainKHR swapchain; PFN_vkSetHdrMetadataEXT hdr; } Dev;
 static Inst insts[MAX];
 static Dev devs[MAX];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -202,9 +202,46 @@ static Rate rate(void)
     return value = next;
 }
 
+// 12-18 SLEW: stats of the real release intervals, for checking that the game's frame time no longer jumps.
+// /dev/shm/kwin-bfi-limit-<uid>.log, one line per 5 s: releases, min/max interval ms, late, max correction us
+static void slewStats(int64_t t, int64_t release, int late, int64_t corr)
+{
+    static int fd = -2;
+    static int64_t start, prev, minI, maxI, maxC;
+    static int n, lateN;
+    if (fd == -2) {
+        char path[64];
+        snprintf(path, sizeof(path), "/dev/shm/kwin-bfi-limit-%u.log", (unsigned)getuid());
+        fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    }
+    if (prev) {
+        const int64_t i = release - prev;
+        if (!n || i < minI) minI = i;
+        if (!n || i > maxI) maxI = i;
+        n++;
+    }
+    prev = release;
+    lateN += late;
+    if (corr < 0) corr = -corr;
+    if (corr > maxC) maxC = corr;
+    if (!start) start = t;
+    if (t - start >= 5000000000ll) {
+        if (fd >= 0) {
+            char line[160];
+            const int len = snprintf(line, sizeof(line), "%.3f releases %d min_ms %.3f max_ms %.3f late %d max_corr_us %.0f\n",
+                                     t / 1e9, n, minI / 1e6, maxI / 1e6, lateN, maxC / 1e3);
+            if (len > 0) { ssize_t w = write(fd, line, (size_t)len); (void)w; }
+        }
+        start = t;
+        n = lateN = 0;
+        maxC = 0;
+    }
+}
+
 static void limit(void)
 {
     static int64_t next;
+    static int64_t slewNs = -1;
     static __thread int slack;
     if (!slack) { prctl(PR_SET_TIMERSLACK, 1000ul); slack = 1; }
     pthread_mutex_lock(&lock);
@@ -212,7 +249,20 @@ static void limit(void)
     const Rate r = rate();
     int64_t until = 0;
     if (r.cycle) {
-        until = grid_release(t, &next, r.anchor, r.cycle, r.lead);
+        if (slewNs < 0) {
+            // per mille of the cycle per frame; 15 = 1.5 % (0.2 ms at 74 fps). 0 = the old snapping grid (for A/B)
+            const char *v = getenv("KWIN_BFI_SLEW_PERMILLE");
+            slewNs = v && *v ? atoll(v) : 15;
+        }
+        if (slewNs == 0) {
+            until = grid_release(t, &next, r.anchor, r.cycle, r.lead);
+        } else {
+            const int64_t before = next;
+            int late = 0;
+            until = grid_slew(t, &next, r.anchor, r.cycle, r.lead, r.cycle * slewNs / 1000, &late);
+            const int64_t corr = before ? next - (before + r.cycle) : 0;
+            slewStats(t, until ? until : t, late, late ? 0 : corr);
+        }
     } else if (r.step) {
         // a frame that's a bit late doesn't move the beat, so the average stays exact
         next += r.step;
@@ -233,9 +283,43 @@ static VKAPI_ATTR VkResult VKAPI_CALL QueuePresent(VkQueue queue, const VkPresen
     return r;
 }
 
+// HDR log (12-18 colour-slip hunt): every swapchain creation and every CHANGE of the game's HDR metadata, CLOCK_MONOTONIC ns,
+// to $XDG_RUNTIME_DIR/kwin-bfi-hdrmeta.log (only for games the limiter acts on)
+#include <stdarg.h>
+static pthread_mutex_t hdrLock = PTHREAD_MUTEX_INITIALIZER;
+static char hdrLast[512];
+static long hdrCalls;
+static void hdrlog(const char *fmt, ...)
+{
+    char path[256]; const char *rt = getenv("XDG_RUNTIME_DIR");
+    snprintf(path, sizeof path, "%s/kwin-bfi-hdrmeta.log", rt ? rt : "/tmp");
+    FILE *f = fopen(path, "a"); if (!f) return;
+    const int64_t t = now(); fprintf(f, "%lld.%06lld ", (long long)(t / 1000000000ll), (long long)(t % 1000000000ll / 1000));
+    va_list a; va_start(a, fmt); vfprintf(f, fmt, a); va_end(a); fputc('\n', f); fclose(f);
+}
+static VKAPI_ATTR void VKAPI_CALL SetHdrMetadata(VkDevice device, uint32_t count, const VkSwapchainKHR *swapchains, const VkHdrMetadataEXT *meta)
+{
+    const Dev d = dev(KEY(device));
+    pthread_mutex_lock(&hdrLock);
+    hdrCalls++;
+    for (uint32_t i = 0; i < count; i++) {
+        const VkHdrMetadataEXT *m = &meta[i]; char v[512];
+        snprintf(v, sizeof v, "R %.4f,%.4f G %.4f,%.4f B %.4f,%.4f W %.4f,%.4f maxLum %.2f minLum %.4f maxCLL %.2f maxFALL %.2f",
+                 m->displayPrimaryRed.x, m->displayPrimaryRed.y, m->displayPrimaryGreen.x, m->displayPrimaryGreen.y,
+                 m->displayPrimaryBlue.x, m->displayPrimaryBlue.y, m->whitePoint.x, m->whitePoint.y,
+                 m->maxLuminance, m->minLuminance, m->maxContentLightLevel, m->maxFrameAverageLightLevel);
+        if (strcmp(v, hdrLast)) { hdrlog("META call %ld swapchain %p %s", hdrCalls, (void *)swapchains[i], v); strcpy(hdrLast, v); }
+    }
+    if (hdrCalls % 500 == 0) hdrlog("calls %ld (no change since last META line unless listed)", hdrCalls);
+    pthread_mutex_unlock(&hdrLock);
+    if (d.hdr) d.hdr(device, count, swapchains, meta);
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL CreateSwapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info, const VkAllocationCallbacks *alloc, VkSwapchainKHR *out)
 {
     const Dev d = dev(KEY(device));
+    if (mode > 0) hdrlog("SWAPCHAIN create format %d colorSpace %d extent %ux%u images %u present %d old %p", info->imageFormat, info->imageColorSpace,
+                         info->imageExtent.width, info->imageExtent.height, info->minImageCount, info->presentMode, (void *)info->oldSwapchain);
     if (setPresentMode && info->presentMode != presentMode) {
         VkSwapchainCreateInfoKHR changed = *info;
         changed.presentMode = presentMode;
@@ -284,7 +368,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(VkPhysicalDevice gpu, const V
     const VkResult r = ((PFN_vkCreateDevice)gipa(inst(KEY(gpu)).instance, "vkCreateDevice"))(gpu, info, alloc, out);
     if (r != VK_SUCCESS) return r;
     pthread_mutex_lock(&lock);
-    for (int i = 0; i < MAX; i++) if (!devs[i].key) { devs[i] = (Dev){KEY(*out), gdpa, (PFN_vkDestroyDevice)gdpa(*out, "vkDestroyDevice"), (PFN_vkQueuePresentKHR)gdpa(*out, "vkQueuePresentKHR"), (PFN_vkCreateSwapchainKHR)gdpa(*out, "vkCreateSwapchainKHR")}; break; }
+    for (int i = 0; i < MAX; i++) if (!devs[i].key) { devs[i] = (Dev){KEY(*out), gdpa, (PFN_vkDestroyDevice)gdpa(*out, "vkDestroyDevice"), (PFN_vkQueuePresentKHR)gdpa(*out, "vkQueuePresentKHR"), (PFN_vkCreateSwapchainKHR)gdpa(*out, "vkCreateSwapchainKHR"), (PFN_vkSetHdrMetadataEXT)gdpa(*out, "vkSetHdrMetadataEXT")}; break; }
     pthread_mutex_unlock(&lock);
     return r;
 }
@@ -306,7 +390,8 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL GetDeviceProcAddr(VkDevice devic
     if (!strcmp(name, "vkDestroyDevice")) return (PFN_vkVoidFunction)DestroyDevice;
     const Dev d = dev(KEY(device));
     if (!strcmp(name, "vkQueuePresentKHR") && d.present && mode > 0) return (PFN_vkVoidFunction)QueuePresent;
-    if (!strcmp(name, "vkCreateSwapchainKHR") && d.swapchain && setPresentMode) return (PFN_vkVoidFunction)CreateSwapchain;
+    if (!strcmp(name, "vkCreateSwapchainKHR") && d.swapchain && (setPresentMode || mode > 0)) return (PFN_vkVoidFunction)CreateSwapchain;
+    if (!strcmp(name, "vkSetHdrMetadataEXT") && d.hdr && mode > 0) return (PFN_vkVoidFunction)SetHdrMetadata;
     return d.gdpa ? d.gdpa(device, name) : NULL;
 }
 
@@ -321,7 +406,8 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL GetInstanceProcAddr(VkInstance i
     const Inst d = inst(KEY(instance));
     PFN_vkVoidFunction next = d.gipa ? d.gipa(instance, name) : NULL;
     if (next && !strcmp(name, "vkQueuePresentKHR") && mode > 0) return (PFN_vkVoidFunction)QueuePresent;
-    if (next && !strcmp(name, "vkCreateSwapchainKHR") && setPresentMode) return (PFN_vkVoidFunction)CreateSwapchain;
+    if (next && !strcmp(name, "vkCreateSwapchainKHR") && (setPresentMode || mode > 0)) return (PFN_vkVoidFunction)CreateSwapchain;
+    if (next && !strcmp(name, "vkSetHdrMetadataEXT") && mode > 0) return (PFN_vkVoidFunction)SetHdrMetadata;
     if (next && !strcmp(name, "vkDestroyDevice")) return (PFN_vkVoidFunction)DestroyDevice;
     return next;
 }

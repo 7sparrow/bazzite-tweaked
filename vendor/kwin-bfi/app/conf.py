@@ -7,14 +7,18 @@ import re
 import tempfile
 
 DEFAULTS = {  # what KWin uses when a key is missing
-    "enabled": "0", "fps": "0", "strobe_hz": "0", "multiplier": "2", "fps_cap": "auto", "lit_lead_us": "2500",
+    "enabled": "0", "fps": "0", "strobe_hz": "0", "multiplier": "2", "fps_cap": "auto", "lit_lead_us": "2500", "lead_us": "0",
     "lcd_swap_s": "30", "log": "1", "output": "", "frame_sync": "0", "split": "0", "split_pos": "50",
-    "brightness": "1", "panel_boost": "1.0", "present_mode": "fifo", "smooth_highlights": "auto",
+    "brightness": "1", "panel_boost": "0.85", "present_mode": "fifo", "smooth_highlights": "auto",
     "dark_level": "0", "method": "bfi", "mprt_peak": "0", "mprt_smooth": "4",
     "lit_curve_on": "0", "lit_curve": "1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1",
     # not read by KWin: the R/G/B trims the settings window has multiplied into lit_curve (to show them and take them out again)
     "rgb_trim": "1,1,1",
+    "lut": "", "lut_strength": "1", "gamma": "1",  # 3D colour table after the curve (shown in Colour correction's text)
     "highlights": "compress", "highlight_knee": "0.6", "highlight_source": "0",
+    # 12-19 frame warp (drm_bfi.h)
+    "late_pick": "0", "late_pick_margin_us": "1500", "lcd_swap_mode": "1", "lcd_swap_fade_ms": "120",  # 12-19 late pick (drm_bfi.h)
+    "frame_warp": "0", "warp_min_rate": "75", "warp_ahead": "0.5", "warp_max_shift": "0.05", "warp_force": "0",
 }
 OLD_NAMES = {"vsync": "frame_sync", "black_frames": "multiplier"}
 LINE = re.compile(r"^(\s*)([a-z_]+?)(?:_(\d+))?(\s*=\s*)([^#]*?)(\s*(?:#.*)?)$")
@@ -23,6 +27,33 @@ HEADER = re.compile(r"^#\s*-{2,}\s*(.*?)\s*(?:\((\d+)\))?\s*-{2,}\s*$")
 
 def path():
     return os.path.realpath(os.environ.get("KWIN_BFI_CONFIG") or os.path.expanduser("~/.config/kwin-bfi.conf"))
+
+
+def calibrations_path():
+    return os.environ.get("KWIN_BFI_CURVES") or os.path.expanduser("~/.config/kwin-bfi-curves.conf")
+
+
+def calibrations():
+    """{dark floor: (lit_curve, colour table file or "")}, measured with a colorimeter. The file has "floor<level> = <curve>" and
+    "lut<level> = <file>"; lines with a name after the level (floor0.05-old) are only for kwin-bfi-floor"""
+    curves, luts = {}, {}
+    try:
+        with open(calibrations_path(), encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r"\s*(floor|lut)(\d+(?:\.\d+)?)\s*=\s*(.*?)\s*$", line)
+                if m:
+                    (curves if m[1] == "floor" else luts)[float(m[2])] = m[3]
+    except (OSError, UnicodeDecodeError):
+        return {}
+    good = {}
+    for level, curve in curves.items():
+        try:
+            chans = [[float(x) for x in ch.split(",")] for ch in curve.split("/")]
+        except ValueError:
+            continue
+        if [len(ch) for ch in chans] == [8, 8, 8]:
+            good[level] = (curve, luts.get(level, ""))
+    return good
 
 
 def parse_line(line):

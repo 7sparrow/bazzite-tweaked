@@ -29,6 +29,8 @@ import conf  # noqa: E402
 INSTALL = os.path.expanduser("~/.local/lib/kwin-bfi")
 SYSTEM = "/usr/share/kwin-bfi"  # an image whose own KWin has BFI: features + the marker kwin-has-bfi
 RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+# 12-18 (user): per-game starting values, written when a game is added and used by its reset (never global keys)
+GAME_DEFAULTS = {"gamma": "0.95"}
 MODE_KEYS = {"fps", "strobe_hz", "multiplier", "enabled", "output"}  # these can switch the display mode: black for a moment
 STEAM = os.path.expanduser("~/.local/share/Steam")
 
@@ -222,7 +224,10 @@ class Backend(QObject):
 
     @pyqtSlot(str, str, result=bool)
     def isOwn(self, app, key):
-        return bool(app) and self._own(app, key) is not None
+        own = self._own(app, key) if app else None
+        if own is not None and key in GAME_DEFAULTS and float(own) == float(GAME_DEFAULTS[key]):
+            return False  # at the game's starting value: nothing to undo
+        return own is not None
 
     def _change(self, app, key, value):
         if self._own(app, key) == value:
@@ -238,17 +243,54 @@ class Backend(QObject):
     def set(self, app, key, value):
         if key in conf.DEFAULTS and not re.search(r"[\r\n#=]", value) and (not app or app.isdigit()):
             self._change(app, key, value)
+            if key == "dark_level":
+                self._load_calibration(app)
 
     @pyqtSlot(str, str)
     def reset(self, app, key):
         if app:
-            self._change(app, key, None)
+            self._change(app, key, GAME_DEFAULTS.get(key))
+            if key == "dark_level":
+                self._load_calibration(app)
+
+    # --- the panel's colours depend on the dark floor: each measured floor has its own curve + colour table (they belong together) ---
+    def _calibration(self, app):
+        """(floor, curve, table) measured nearest to the dark level in use, or None"""
+        found = conf.calibrations()
+        try:
+            level = float(self.value(app, "dark_level"))
+        except ValueError:
+            return None
+        if not found:
+            return None
+        floor = min(found, key=lambda f: (abs(f - level), f))
+        return (floor, *found[floor])
+
+    def _load_calibration(self, app):
+        c = self._calibration(app)
+        if not c:
+            return
+        # the R/G/B trims stay on top
+        chans = [[float(x) for x in ch.split(",")] for ch in c[1].split("/")]
+        trims = self._trims(app)
+        curve = c[1] if trims == [1.0] * 3 else "/".join(",".join(f"{g * t:.4f}" for g in ch) for ch, t in zip(chans, trims))
+        self._change(app, "lit_curve", curve)
+        self._change(app, "lut", c[2])
+
+    @pyqtSlot(str, result=str)
+    def calibratedFloor(self, app):
+        """the measured dark floor nearest to the one in use, in percent; empty = no calibrations"""
+        c = self._calibration(app) if self.revision >= 0 else None
+        return f"{c[0] * 100:g}" if c else ""
 
     @pyqtSlot(str)
     def resetAll(self, app):
         for a, key in list(self._values) + list(self._pending):
             if app and a == app:
-                self._change(app, key, None)
+                self._change(app, key, GAME_DEFAULTS.get(key))
+        for key, v in GAME_DEFAULTS.items():
+            if app:
+                self._change(app, key, v)
 
     # --- R/G/B trim: one factor per channel on the whole colour curve, written into lit_curve right away ---
     # KWin keeps each gain as log2(gain) in 1/40 steps, so a trim moves in those steps (about 1.7 %)
@@ -274,6 +316,17 @@ class Backend(QObject):
         new = list(old)
         new[channel] = self.TRIM_STEP ** max(-20, min(20, steps))
         self._apply_trims(app, old, new)
+
+    # 12-18 (user): the window opens on the game that was selected when it was closed
+    @pyqtProperty(str, constant=True)
+    def lastGame(self):
+        app = str(self._prefs.value("lastGame", ""))
+        return app if app in self._games else ""  # removed since: Global
+
+    @pyqtSlot(str)
+    def setLastGame(self, app):
+        self._prefs.setValue("lastGame", app)
+        self._prefs.sync()
 
     @pyqtSlot(str)
     def resetTrim(self, app):
@@ -355,7 +408,13 @@ class Backend(QObject):
             return False
         self.flush()
         name = name.removesuffix(NON_STEAM)  # the mark is only for the list; the file can't keep brackets in a name
-        ok = self._edit(lambda c: c.add_game(app, name.strip() or self._name(app)))
+        new = app not in self._games
+        def add(c):
+            c.add_game(app, name.strip() or self._name(app))
+            if new:
+                for key, v in GAME_DEFAULTS.items():
+                    c.set(app, key, v)
+        ok = self._edit(add)
         self._load()
         return ok
 
@@ -468,7 +527,7 @@ def main():
     backend = Backend()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
-    engine.rootContext().setContextProperty("startGame", args.get("game", ""))
+    engine.rootContext().setContextProperty("startGame", args.get("game", backend.lastGame))
     engine.load(QUrl.fromLocalFile(f"{HERE}/qml/Main.qml"))
     if not engine.rootObjects():
         return 1

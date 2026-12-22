@@ -13,6 +13,7 @@ Kirigami.ApplicationWindow {
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
 
     property string app: startGame     // the selected game, "" = global
+    onAppChanged: backend.setLastGame(app)
     property real testScroll: 0
     onTestScrollChanged: settings.contentItem.contentY = testScroll
     readonly property var entries: [{ app: "", name: "Global" }].concat(backend.games)
@@ -48,6 +49,7 @@ Kirigami.ApplicationWindow {
                         radius: Kirigami.Units.cornerRadius
                         border { width: 1; color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast) }
                     }
+                    padding: 1   // just inside the border, like lsfg-vk
                     ListView {
                         clip: true
                         model: window.entries
@@ -56,14 +58,20 @@ Kirigami.ApplicationWindow {
                             id: entry
                             required property var modelData
                             readonly property bool running: modelData.app !== "" && (backend.status.running ?? []).includes(modelData.app)
+                            // 12-18 (user): rows like lsfg-vk's profile list (widgets/List.qml): 32 px, highlight over the full
+                            // width with radius 4, text 10 px in, no icons
                             width: ListView.view.width
+                            height: 32
+                            leftInset: 0; rightInset: 0; topInset: 0; bottomInset: 0
+                            leftPadding: 10; rightPadding: 10; topPadding: 0; bottomPadding: 0
                             highlighted: ListView.isCurrentItem
                             onClicked: window.app = modelData.app
+                            background: Rectangle {
+                                radius: 4
+                                color: entry.highlighted ? Kirigami.Theme.highlightColor
+                                     : entry.hovered ? Qt.alpha(Kirigami.Theme.highlightColor, 0.25) : "transparent"
+                            }
                             contentItem: RowLayout {
-                                Kirigami.Icon {
-                                    source: entry.modelData.app === "" ? "configure" : "input-gamepad-symbolic"
-                                    implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth
-                                }
                                 QQC2.Label { text: entry.modelData.name; elide: Text.ElideRight; Layout.fillWidth: true; color: entry.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
                                 Rectangle { visible: entry.running; implicitWidth: Kirigami.Units.smallSpacing * 2; implicitHeight: implicitWidth; radius: width / 2; color: Kirigami.Theme.positiveTextColor }
                             }

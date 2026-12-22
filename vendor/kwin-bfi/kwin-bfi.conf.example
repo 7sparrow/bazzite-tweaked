@@ -18,6 +18,10 @@ fps_cap = auto
 lit_lead_us = 2500
 # one extra black refresh this often, in seconds, against image retention (0 = never)
 lcd_swap_s = 30
+# how that looks (live): 0 = a black refresh, 1 = a short fade to the steady picture and back (method bfi only)
+lcd_swap_mode = 1
+# length of each half of the fade in milliseconds (20-1000)
+lcd_swap_fade_ms = 240
 # statistics every 5 s
 log = 1
 # only this monitor (empty = any)
@@ -32,7 +36,7 @@ split_pos = 50
 # peak set in KDE. Or a number from 0.5 to 4: exactly that boost, highlights above the peak are cut off.
 brightness = auto
 # if BFI still looks dimmer (or brighter) than without it: 1.1 = 10% more. For all games, set once by eye (live)
-panel_boost = 1.0
+panel_boost = 0.85
 # mailbox or fifo. Read when a game starts, MESA_VK_WSI_PRESENT_MODE in the launch options wins. With fifo, use frame_sync = 0
 present_mode = fifo
 # highlights above the peak after the boost (live): auto = smooth with brightness = auto, cut off with a number. 1 = always smooth, 0 = always cut off
@@ -63,5 +67,13 @@ dark_bias = 0
 # 8 gains per channel at 0.25 0.5 1 2 4 8 16 40 nits, R/G/B separated by /. lit_curve_on = 1 uses it (plain BFI and Variable MPRT; MPRT needs the 12-17 build)
 lit_curve = 1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1/1,1,1,1,1,1,1,1
 lit_curve_on = 0
+# 3D colour correction on top of the curve (live, method bfi): a .cube file of gains, for colours a per-channel curve can't fix.
+# Shadows and mid-tones only. Empty = off. lut_strength: 0 = not used, 1 = all of it
+lut =
+lut_strength = 1
+# gamma of the BFI picture below SDR white (live): 1 = unchanged, lower = brighter shadows
+gamma = 1
 # 1 = make the dark pictures on the GPU's compute queue, past the game's own work (live). 0 = on the graphics queue, as before
-dark_compute = 1
+dark_compute = 0
+# priority of BFI's own work on the GPU: realtime, high or medium. Read at login
+pass_priority = high

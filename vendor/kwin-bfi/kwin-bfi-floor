@@ -7,8 +7,9 @@
   kwin-bfi-floor 0.05-new        a second calibration for the same floor (any name after the level)
   kwin-bfi-floor 0.05 <appid>    the game (Steam app id; needed unless KWIN_BFI_APPID is set)
 
-Calibrations live in ~/.config/kwin-bfi-curves.conf as "floor<level> = <lit_curve>".
-Only dark_level_<appid> and lit_curve_<appid> in ~/.config/kwin-bfi.conf change; panel_boost stays yours to set.
+Calibrations live in ~/.config/kwin-bfi-curves.conf as "floor<level> = <lit_curve>" and, if there is a colour table,
+"lut<level> = <file>". The settings window uses the ones without a name when the dark level changes.
+Only dark_level_<appid>, lit_curve_<appid> and lut_<appid> in ~/.config/kwin-bfi.conf change; panel_boost stays yours to set.
 Back to the global curve: delete the lit_curve_<appid> line."""
 import os, re, sys
 
@@ -26,6 +27,16 @@ def curves():
     return out
 
 
+def luts():
+    out = {}
+    if os.path.exists(CURVES):
+        for line in open(CURVES):
+            m = re.match(r"\s*lut([\d.]+(?:-[\w-]+)?)\s*=\s*(.*?)\s*$", line)
+            if m:
+                out[m[1]] = m[2]
+    return out
+
+
 def get(text, key):
     m = re.search(rf"^{re.escape(key)}\s*=\s*([^#\n]*)", text, flags=re.M)
     return m[1].strip() if m else None
@@ -33,7 +44,7 @@ def get(text, key):
 
 def put(text, key, value, app):
     if re.search(rf"^{re.escape(key)}\s*=", text, flags=re.M):
-        return re.sub(rf"^{re.escape(key)}\s*=.*$", f"{key} = {value}", text, flags=re.M)
+        return re.sub(rf"^{re.escape(key)}\s*=.*$", lambda _: f"{key} = {value}", text, flags=re.M)
     # after the game's last own line, else at the end
     lines = text.rstrip("\n").split("\n")
     idx = max((i for i, l in enumerate(lines) if re.match(rf"^\w+_{app}\s*=", l)), default=len(lines) - 1)
@@ -81,6 +92,7 @@ def main():
         t = [float(x) for x in trim.split(",")]
         curve = "/".join(",".join(f"{float(g) * f:.4f}" for g in ch.split(",")) for ch, f in zip(curve.split("/"), t))
     text = put(text, f"lit_curve_{app}", curve, app)
+    text = put(text, f"lut_{app}", luts().get(name, ""), app)  # belongs to the curve; empty = none
     tmp = CONF + ".floor.tmp"
     open(tmp, "w").write(text)
     os.chmod(tmp, os.stat(CONF).st_mode & 0o777)
