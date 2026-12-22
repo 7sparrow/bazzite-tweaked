@@ -8,7 +8,7 @@ xpad.c, must match exactly once, and fails with a message naming the edit otherw
 import re
 import sys
 
-VERSION = "g7-4"
+VERSION = "g7-5"
 OUR_IDS = [(0x3537, 0x10B7), (0x3537, 0x10B9)]   # keep in sync with src/xpad_g7.h
 OUR_NAME = "GameSir G7 Pro 8K"
 

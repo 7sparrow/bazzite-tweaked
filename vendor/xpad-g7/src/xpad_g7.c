@@ -7,6 +7,7 @@
  *   be repeated (~every 500 ms) or the stream stops. Not persistent.
  *   in report 0x12, 64 bytes, ~250/s wired, ~125/s dongle:
  *     byte 60 bit 0x08 rear-left paddle    byte 60 bit 0x10 rear-right paddle
+ *     byte 60 bit 0x20 M button
  *     byte 63 bit 0x01 top-left extra      byte 63 bit 0x02 top-right extra
  *
  * The HID interface stays a normal HID device (hidraw, keyboard/mouse/media
@@ -51,6 +52,7 @@ struct g7_button {
 static const struct g7_button g7_buttons[] = {
 	{ 60, 0x10, BTN_GRIPR  },	/* rear-right paddle */
 	{ 60, 0x08, BTN_GRIPL  },	/* rear-left paddle */
+	{ 60, 0x20, BTN_TRIGGER_HAPPY1 }, /* M button */
 	{ 63, 0x02, BTN_GRIPR2 },	/* top-right extra */
 	{ 63, 0x01, BTN_GRIPL2 },	/* top-left extra */
 };
@@ -132,6 +134,9 @@ void xpad_g7_attach(struct usb_device *udev, struct input_dev *dev)
 
 	if (!g7_extras)
 		return;
+	/* M is an additional independent button in vendor report 0x12. */
+	input_set_capability(dev, EV_KEY, BTN_TRIGGER_HAPPY1);
+
 	spin_lock_irqsave(&g7_lock, flags);
 	l = g7_get(udev);
 	if (l)
@@ -270,7 +275,7 @@ static int g7_probe(struct hid_device *hdev, const struct hid_device_id *id)
 
 	hid_set_drvdata(hdev, g);
 	schedule_delayed_work(&g->heartbeat, 0);
-	hid_info(hdev, "xpad-g7: G7 Pro 8K extras enabled (paddles/top buttons -> BTN_GRIP*)\n");
+	hid_info(hdev, "xpad-g7: G7 Pro 8K extras enabled (M/paddles/top buttons -> BTN_TRIGGER_HAPPY1/BTN_GRIP*)\n");
 	return 0;
 
 plain:
