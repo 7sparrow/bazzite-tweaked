@@ -156,7 +156,7 @@ Item {
                         spacing: 2
                         Text { text: "Hide controller from Steam"; color: Theme.text; font.pixelSize: 13 }
                         Text { width: 260; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 11
-                               text: "While Klutch has the G7, Steam and games only see Klutch's controller (the Elite 2), not the real pad as well. Also after the pad reconnects. Off, or Klutch stopped: Steam sees the G7 as usual." }
+                               text: "While Klutch has the G7, Steam and games only see Klutch's own controller, not the real pad as well. The pad drops out for a moment when Klutch starts. Off, or Klutch stopped: Steam sees the G7 as usual." }
                     }
                     Segmented {
                         options: [{label: "On", value: true}, {label: "Off", value: false}]

@@ -2,14 +2,15 @@
 """Klutch's root helper for "Hide controller from Steam". Installed by install-root.sh to /usr/local/libexec/klutch-pad.
 
 Steam (and games) open every gamepad the logged-in user can open. While Klutch has grabbed the GameSir G7 Pro 8K,
-the real pad sends them nothing, so it has to be hidden from them; Klutch's virtual Elite 2 is the only pad they see.
+the real pad sends them nothing, so it has to be hidden from them; Klutch's virtual controller is the only pad they see.
 Klutch runs as the same user as Steam, so it can't open a hidden node itself: this helper (run as root) opens the
 node and hands the open file to the running Klutch over its socket ($XDG_RUNTIME_DIR/klutch/pad.sock).
 
     klutch-pad udev <event2|js0>   from 71-klutch-hide-pad.rules, when the pad's node appears (or changes). Asks Klutch;
                                    for an event node also hands it the opened node. Exit 0 = hide it, 1 = leave it.
     klutch-pad hide                Klutch started (or the setting was turned on) while the pad was already there:
-                                   re-run the rule for the pad's nodes, then tell Steam they're gone.
+                                   re-run the rule for the pad's nodes, then reconnect the pad (driver unbind +
+                                   bind, ~0.5 s) so Steam lets go of the copy it already has open.
     klutch-pad unhide              Klutch stopped (or the setting was turned off): re-add the nodes; with Klutch saying
                                    no, udev gives them their normal permissions back and Steam picks the pad up again.
 
@@ -24,6 +25,7 @@ import socket
 import subprocess
 import sys
 import syslog
+import time
 
 PADS = {("3537", "10b7"), ("3537", "10b9")}     # GameSir G7 Pro 8K on the cable / on its 2.4 GHz dongle
 TIMEOUT = 1.0                                   # seconds to wait for Klutch's answer
@@ -104,6 +106,50 @@ def trigger(action, syspath):
                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def usb_interface(syspath):
+    """The pad's USB interface ("5-2:1.0") if the xpad driver runs it, or None."""
+    path = os.path.realpath(syspath)
+    while path.startswith("/sys/devices/"):
+        name = os.path.basename(path)
+        if re.fullmatch(r"\d+-\d+(\.\d+)*:\d+\.\d+", name):
+            driver = os.path.basename(os.path.realpath(f"{path}/driver"))
+            return name if driver == "xpad" else None
+        path = os.path.dirname(path)
+    return None
+
+
+def reconnect(interface):
+    """Take the pad off its driver and put it back, like switching it off and on. Making a node root-only doesn't take
+    it away from a program that already has it open, and Steam ignores a made-up udev "remove" (2026-12-22); this really
+    ends its open copy. The new node goes through the rule, so Klutch gets it and Steam can't open it. True = done."""
+    drv = "/sys/bus/usb/drivers/xpad"
+
+    def put(name):
+        with open(f"{drv}/{name}", "w") as f:
+            f.write(interface)
+
+    try:
+        put("unbind")
+    except OSError as err:
+        log(f"{interface}: can't disconnect ({err.strerror})")
+        return False
+    time.sleep(0.5)
+    for _ in range(5):          # never leave the pad without its driver
+        try:
+            put("bind")
+        except OSError as err:
+            if not os.path.exists(f"/sys/bus/usb/devices/{interface}"):
+                return True     # unplugged / switched off meanwhile: nothing left to put back
+            if not os.path.exists(f"{drv}/{interface}"):
+                log(f"{interface}: can't reconnect ({err.strerror}), trying again")
+                time.sleep(0.5)
+                continue
+        subprocess.run(["/usr/bin/udevadm", "settle", "--timeout=5"], check=False)
+        return True
+    log(f"{interface}: could not reconnect the pad; switch it off and on")
+    return False
+
+
 def main(argv):
     if len(argv) == 3 and argv[1] == "udev":
         node = argv[2]
@@ -125,14 +171,23 @@ def main(argv):
         return 0 if yes else 1
 
     if len(argv) == 2 and argv[1] == "hide":
+        interfaces = set()
         for node, syspath in gamepad_nodes():
             if hidden(node):
                 continue
             trigger("change", syspath)                      # the rule asks Klutch and hides the node if it says yes
-            if hidden(node):                                # make Steam/SDL let go of the copy they already hold
-                trigger("remove", syspath)
+            if hidden(node):
                 log(f"{node}: hidden from Steam")
-        return 0
+                interfaces.add(usb_interface(syspath))
+        failed = False
+        for interface in interfaces - {None}:               # make Steam/SDL let go of the copy they already hold
+            if reconnect(interface):
+                log(f"{interface}: pad reconnected, so Steam lets go of it")
+            else:
+                failed = True
+        if failed:
+            print("the pad could not be reconnected; switch it off and on", file=sys.stderr)
+        return 1 if failed else 0
 
     if len(argv) == 2 and argv[1] == "unhide":
         for node, syspath in gamepad_nodes():
