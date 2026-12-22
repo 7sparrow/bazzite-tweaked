@@ -1,8 +1,8 @@
 {
  "tag": "stable",
- "run_id": "50754392345",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/50754392345",
- "time": "2026-12-21 07:59 UTC",
+ "run_id": "51119023990",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51119023990",
+ "time": "2026-12-22 17:51 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261221",
@@ -16,7 +16,7 @@
   "mpv": "0.42.0",
   "kernel": "7.3.9-ogc1.1.fc45.x86_64",
   "low_latency_layer": "3138b14ebd05",
-  "lsfg_vk": "lsfg-vk-2.0.0.r20.g8619b49.tar.xz",
+  "lsfg_vk": "lsfg-vk-2.1.0.tar.xz",
   "xpad": "574ae4ee61f5",
   "plasma": "6.8.4-2.fc45"
  },
@@ -76,7 +76,7 @@
   "warn": ""
  },
  "lsfg_vk": {
-  "built": "lsfg-vk-2.0.0.r20.g8619b49 (sha256 77e501b0786a)"
+  "built": "lsfg-vk-2.1.0 (sha256 b406baedd07f)"
  },
  "warnings": [],
  "upstream": {
@@ -84,14 +84,14 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "CONFIRMED",
+    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
     "included": false,
-    "state": "opened",
-    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
+    "state": "unknown",
+    "detail": ""
    },
    "03-clamp-after-encode": {
     "ref": "none",
