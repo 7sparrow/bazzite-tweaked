@@ -1,8 +1,8 @@
 {
  "tag": "stable",
- "run_id": "51172048263",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51172048263",
- "time": "2026-12-22 21:24 UTC",
+ "run_id": "51176093385",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51176093385",
+ "time": "2026-12-22 21:45 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261221",
@@ -84,8 +84,8 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "CONFIRMED",
-    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
+    "state": "unknown",
+    "detail": ""
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
@@ -110,8 +110,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
    }
   }
  }
