@@ -1,8 +1,8 @@
 {
  "tag": "testing",
- "run_id": "51119023990",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51119023990",
- "time": "2026-12-22 18:00 UTC",
+ "run_id": "51172048263",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51172048263",
+ "time": "2026-12-22 21:32 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261219.1",
@@ -58,13 +58,13 @@
   ]
  },
  "xpad": {
-  "built": "xpad 574ae4e + G7 changes (g7-4)",
+  "built": "xpad 574ae4e + G7 changes (g7-5)",
   "stock": "",
   "patches": [
    {
     "patch": "g7-paddles",
     "status": "applied",
-    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-4) for 7.3.9-ogc2.1.fc45.x86_64"
+    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-5) for 7.3.9-ogc2.1.fc45.x86_64"
    }
   ]
  },
@@ -84,8 +84,8 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "CONFIRMED",
+    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
@@ -110,8 +110,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "open",
-    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
+    "state": "unknown",
+    "detail": ""
    }
   }
  }
