@@ -18,9 +18,15 @@ from klutch.uhid_pad import PADDLE_SOURCE
 
 
 class LiveInput:
-    def __init__(self, emit):
-        self.emit = emit        # emit(kind, code name, value 0/1), called from this thread
+    def __init__(self, emit, timed=None):
+        self._emit = emit       # emit(kind, code name, value 0/1), called from this thread
+        self._timed = timed     # the same with the event's own time, for recording macros
         self.axis_state = {}    # (device path, button) -> pressed
+
+    def emit(self, kind, code, value, ts):
+        if self._timed:
+            self._timed(kind, code, value, ts)
+        self._emit(kind, code, value)
 
     def _axis_buttons(self, d, ev):
         """[(button code, pressed)] that changed with this axis event (same thresholds as the remapper)."""
@@ -63,16 +69,16 @@ class LiveInput:
             # Klutch's uhid pad shows the extra buttons as Elite paddles: name them as the real pad does, or Record
             # Input would save buttons the real pad doesn't have
             code = PADDLE_SOURCE.get(ev.code, ev.code) if own_pad else ev.code
-            self.emit("keyboard" if kind == "keys" else kind, code_name(code), ev.value)
+            self.emit("keyboard" if kind == "keys" else kind, code_name(code), ev.value, ev.timestamp())
         elif ev.type == e.EV_ABS and kind == "controller":
             # LT/RT and the D-pad are axes: report them as the buttons Klutch binds them as
             for code, on in self._axis_buttons(d, ev):
-                self.emit("controller", code_name(code), int(on))
+                self.emit("controller", code_name(code), int(on), ev.timestamp())
         elif ev.type == e.EV_REL and ev.code == e.REL_WHEEL and kind == "mouse" and ev.value:
             # a wheel notch, as the names combos use (a combo's second input can be recorded by scrolling)
             name = "WHEEL_UP" if ev.value > 0 else "WHEEL_DOWN"
-            self.emit("mouse", name, 1)
-            self.emit("mouse", name, 0)
+            self.emit("mouse", name, 1, ev.timestamp())
+            self.emit("mouse", name, 0, ev.timestamp())
 
     def run(self):
         devs, listing = {}, None

@@ -3,9 +3,9 @@
 While a profile is being edited, its list is Global's bindings with the profile's own ones merged in (see entries()).
 """
 from klutch.config import DEFAULT_MS, DEFAULTS, bind_key, flat_send
-from klutch.names import code_name, resolve, resolve_with
+from klutch.names import code_name, is_macro, resolve, resolve_with
 
-from .labels import output_kind, pretty
+from .labels import output_kind, pretty, sent_codes
 from .presets import find_preset
 
 
@@ -97,7 +97,8 @@ def _sends(b, kind, action):
         if action == "cycle" and not isinstance(b.get("send"), list):
             sends = [b["tap"], b["send"]]
         flat = [y for x in sends for y in (x if isinstance(x, list) else [x])]  # cycle steps can be chords
-        return [{"kind": output_kind(c), "code": code_name(c)} for c in (resolve(x, kind) for x in flat)]
+        return [{"kind": output_kind(c), "code": code_name(c)} for x in flat
+                for c in sent_codes(resolve(x, kind))]
     except (KeyError, ValueError):
         return []
 
@@ -124,6 +125,9 @@ def build(cfg, editing, learned):
             row["problem"] = str(err)
         row["triggerPretty"] = pretty(row["trigger"]) if row["trigger"] else "?"
         row["sends"] = _sends(b, kind, action)
+        # a single press that only sends a macro is its own type in the UI; in the file it's a remap
+        sent = flat_send(b.get("send", ""))
+        row["type"] = "macro" if action == "remap" and len(sent) == 1 and is_macro(sent[0]) else action
         rows.append(row)
     # a button with several actions (remap + long / double) sends its quick press as a tap; alone, a remap is
     # held exactly as long as the button, so its tap time does nothing

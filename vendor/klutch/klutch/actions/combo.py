@@ -11,7 +11,7 @@ import time
 
 from evdev import ecodes as e
 
-from ..names import code_name
+from ..names import code_name, holds_macro
 from .base import us
 
 
@@ -100,7 +100,7 @@ class Combo:
             self.t_fire = None
             if self.on_fire:
                 self.on_fire()
-            self.press(self.t_ts + self.hold_secs, timed=True)  # sent_after = lateness vs the target
+            self.press(self.t_ts + self.hold_secs, timed=not holds_macro(self.output))  # sent_after = lateness vs the target
         if self.t_replay_end is not None and now >= self.t_replay_end:
             self.t_replay_end = None
             self.send_with(0)

@@ -40,7 +40,8 @@ Rectangle {
     Component.onDestruction: if (capturing !== "" && Window.window) Window.window.editorCapturing = false
     readonly property var raw: b ? b.raw : ({})
     readonly property string action: b ? b.action : ""
-    readonly property var actionNames: ({remap: "Remap", long: "Long Press", double: "Double Tap", cycle: "Cycle", combo: "Combo"})
+    readonly property var actionNames: ({remap: "Remap", long: "Long Press", double: "Double Tap", cycle: "Cycle", combo: "Combo", macro: "Macro"})
+    readonly property bool isMacro: !!b && b.type === "macro"   // a macro on a single press: only its steps are edited
 
     color: Theme.panel2
     radius: Theme.radius
@@ -74,6 +75,7 @@ Rectangle {
     // what the binding sends, as shown ("P", "Left Ctrl + D"); combos have it ready as sendPretty
     function sendText() {
         if (!b) return ""
+        if (sendGroups(raw.send).some(g => g.some(k => String(k).startsWith("MACRO ")))) return "the macro"
         if (b.sendPretty) return b.sendPretty
         return sendGroups(raw.send).map(g => g.map(x => backend.prettyName(x, b.device)).join(" + ")).join(" + ")
     }
@@ -90,7 +92,7 @@ Rectangle {
     Connections {
         target: backend
         enabled: ed.capturing !== ""
-        function onLiveEvent(kind, code, value) {
+        function onCaptureEvent(kind, code, value) {
             // a left click is you using this window (e.g. the Stop button), never the answer
             if (kind === "mouse" && code === "BTN_LEFT") return
             if (!value) { ed.recHeld = ed.recHeld.filter(c => c !== code); return }
@@ -140,7 +142,7 @@ Rectangle {
                 radius: 3
                 implicitWidth: badge.implicitWidth + 12
                 implicitHeight: badge.implicitHeight + 4
-                Text { id: badge; anchors.centerIn: parent; text: ed.actionNames[ed.action] || ed.action
+                Text { id: badge; anchors.centerIn: parent; text: ed.b ? ed.actionNames[ed.b.type] || ed.action : ""
                        color: Theme.accent; font.pixelSize: 11; font.bold: true }
             }
             Text {
@@ -221,10 +223,10 @@ Rectangle {
         ComboInputs { visible: action === "combo"; editor: ed }
 
         // --- what it sends ---
-        Label { text: action === "cycle" ? "Keys, in order" : "Sends"; color: Theme.text  /* section heading: white */; font.pixelSize: 11 }
+        Label { visible: !ed.isMacro; text: action === "cycle" ? "Keys, in order" : "Sends"; color: Theme.text  /* section heading: white */; font.pixelSize: 11 }
         // remap / combo / long / double: one row per Sends field (each "D + U"); + adds a field
         Repeater {
-            model: action !== "" && action !== "cycle" ? ed.sendGroups(raw.send) : []
+            model: action !== "" && action !== "cycle" && !ed.isMacro ? ed.sendGroups(raw.send) : []
             delegate: SendRow {
                 editor: ed
                 required property var modelData
@@ -240,6 +242,7 @@ Rectangle {
             active: action !== "" && action !== "cycle" && (ed.addingSend || ed.sendGroups(raw.send).length === 0)
             sourceComponent: SendRow { editor: ed; row: ed.sendGroups(ed.raw.send).length === 0 ? 0 : -1 }
         }
+        MacroOptions { visible: action !== "" && action !== "cycle"; editor: ed }
         // cycle: one field with the steps in order ("A, Left Shift + B")
         KeyField {
             editor: ed

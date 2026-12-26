@@ -8,7 +8,7 @@ from evdev import ecodes as e
 from .actions import Combo, Cycle, DoubleTap, LongPress, Multi, Remap
 from .config import action_slot
 from .devices import has_input
-from .names import MOUSE_BTNS, PAD_AXIS_BTNS, PAD_BTNS, code_name, keys_of, out_name
+from .names import MOUSE_BTNS, PAD_AXIS_BTNS, PAD_BTNS, code_name, keys_of, macro_steps, out_name
 
 GUIDE = e.BTN_MODE
 
@@ -26,16 +26,24 @@ class BindingSet:
         return [t for kind_taps in self.taps.values() for t in kind_taps.values()] + \
             [c for kind_combos in self.combos.values() for c in kind_combos]
 
+    def stop_macros(self):
+        macros = getattr(self.route, "macros", None)
+        if macros:
+            macros.stop()
+
     def retire_all(self):
+        self.stop_macros()
         for t in self.all():
             t.retire()
 
     def retire_kind(self, kind):
+        self.stop_macros()   # the button that would stop a repeating one may be gone
         for t in self.taps.get(kind, {}).values():
             t.retire()
 
     def set_paused(self, paused):
         self.paused = paused
+        self.stop_macros()
         for t in self.all():
             t.set_paused(paused)
 
@@ -88,6 +96,7 @@ class BindingSet:
         if kind not in uis:
             return f"{kind} {code_name(trigger)}: no {kind} grabbed"
         outs = [c for o in keys_of(b["output"]) for c in keys_of(o)]  # cycle steps can be chords
+        outs = [c for o in outs for c in ([s[0] for s in macro_steps(o)] if macro_steps(o) else [o])]
         bad = [o for o in outs if (o >= e.BTN_MISC and o not in MOUSE_BTNS + PAD_BTNS + PAD_AXIS_BTNS) or
                (o in MOUSE_BTNS and "mouse" not in uis)
                or (o in PAD_BTNS + PAD_AXIS_BTNS and "controller" not in uis)]
@@ -135,7 +144,10 @@ class BindingSet:
                   b["hold_secs"])
         c.paused = self.paused
         # hold_ms: the held-back hold button is dropped only once the combo really fires
-        c.on_fire = lambda c=c: getattr(self.taps.get(c.hold_kind, {}).get(c.hold), "cancel", lambda: None)()
+        def on_fire(c=c):
+            self.stop_macros()   # one its hold button had already started
+            getattr(self.taps.get(c.hold_kind, {}).get(c.hold), "cancel", lambda: None)()
+        c.on_fire = on_fire
         self.combos.setdefault(kind, []).append(c)
 
         def has_own_binding(k, code):

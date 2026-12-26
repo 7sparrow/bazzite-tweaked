@@ -13,6 +13,7 @@ ColumnLayout {
     property real from: 0
     property real to: 1000
     property real stepSize: 10
+    property bool hasGlobal: true       // false: a setting with no global value, so no "use global"
     property string zeroText: ""        // shown for 0 instead of "0 ms" ("any time", "never", "at once")
     property bool saveUnchanged: false  // let go without moving: still save it as this binding's own value
     readonly property real current: slider.value   // live while dragging
@@ -30,6 +31,7 @@ ColumnLayout {
             color: Theme.accent; font.pixelSize: 13; font.bold: true
         }
         Text {
+            visible: ts.hasGlobal
             text: ts.isDefault ? "(global)" : "use global"
             color: ts.isDefault ? Theme.faint : Theme.accent
             font.pixelSize: 11

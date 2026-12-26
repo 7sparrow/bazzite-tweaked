@@ -7,7 +7,7 @@ import tomllib
 
 from . import konnect, profiles
 from .devices import DETECT
-from .names import PAD_BTNS, code_name, resolve, resolve_with
+from .names import PAD_BTNS, code_name, holds_macro, resolve, resolve_with
 
 ACTIONS = ("remap", "double", "long", "cycle", "combo")
 MODES = ("instant", "undo", "delayed", "passthrough")
@@ -162,6 +162,8 @@ def _button(b, i, kind, action, timing, defaults, seen):
     out_style = b.get("output", defaults["output"])
     if out_style not in OUTPUT_STYLES:
         raise ValueError(f"binding {i}: output must be hold or tap, not {out_style!r}")
+    if action == "long" and holds_macro(output):
+        out_style = "hold"   # it repeats while the button is held, so it has to know when that ends
     double = action == "double"
     return {"kind": kind, "action": action, "trigger": trigger, "output": output,
             "short_style": _short_style(b, defaults["short_press"], i),
@@ -195,6 +197,7 @@ def load(path, game=None, window=None):
     game: the game GameSir Konnect has loaded; window: the focused window (both pick the active profile).
     settings = {"disabled": dev_ids Klutch leaves alone, "names": {dev_id: display name}, "konnect": link on,
                 "hide_pad": hide the grabbed G7 from Steam (pad_hider.py),
+                "lock_screen": the controller works the lock screen while it's locked (lock_screen.py),
                 "konnect_status": its status file, "preset": active profile's name, "preset_source": why}"""
     cfg = read(path)
     mode = cfg.get("mode", "instant")
@@ -231,6 +234,7 @@ def load(path, game=None, window=None):
                 "names": {str(k).lower(): str(v) for k, v in dev_cfg.get("names", {}).items()},
                 "konnect": bool(cfg.get("integrations", {}).get("gamesir_konnect", False)),
                 "hide_pad": bool(cfg.get("integrations", {}).get("hide_pad_from_steam", False)),
+                "lock_screen": bool(cfg.get("integrations", {}).get("lock_screen_pointer", True)),
                 "kill_buttons": kill_buttons(cfg),
                 "konnect_status": konnect.status_file(cfg),
                 "preset": preset.get("name") if preset else None, "preset_source": source}

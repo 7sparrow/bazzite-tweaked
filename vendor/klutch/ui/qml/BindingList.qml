@@ -81,7 +81,7 @@ Item {
                 ComboBox {
                     id: actionBox
                     visible: list.device !== "combos"
-                    model: [{t: "Remap", v: "remap"}, {t: "Long Press", v: "long"}, {t: "Double Tap", v: "double"}, {t: "Cycle", v: "cycle"}]
+                    model: [{t: "Remap", v: "remap"}, {t: "Long Press", v: "long"}, {t: "Double Tap", v: "double"}, {t: "Cycle", v: "cycle"}, {t: "Macro", v: "macro"}]
                     textRole: "t"; valueRole: "v"
                     implicitWidth: 130
                 }
@@ -96,8 +96,8 @@ Item {
                         const f = list.device === "combos"
                             ? {enabled: false, device: dev, action: "combo", hold_device: holdKind === dev ? "" : holdKind,
                                hold: keyField.text.trim(), with: withField.text.trim(), send: "F13"}
-                            : {enabled: false, device: dev, action: actionBox.currentValue, tap: keyField.text.trim(),
-                               send: actionBox.currentValue === "cycle" ? [keyField.text.trim(), "F13"] : "F13"}
+                            : {enabled: false, device: dev, action: actionBox.currentValue === "macro" ? "remap" : actionBox.currentValue, tap: keyField.text.trim(),
+                               send: actionBox.currentValue === "macro" ? "MACRO BTN_A:100:0" : actionBox.currentValue === "cycle" ? [keyField.text.trim(), "F13"] : "F13"}
                         const i = backend.addBinding(f)
                         list.addError = i < 0 ? backend.fileError : ""
                         if (i >= 0) { keyField.text = ""; withField.text = ""; list.added(i) }
@@ -179,7 +179,7 @@ Item {
                             }
                             Text {
                                 width: parent.width - 58; elide: Text.ElideRight   // leaves room for the buttons
-                                text: ({remap: "Remap", long: "Long Press", double: "Double Tap", cycle: "Cycle", combo: "Combo"})[modelData.action]
+                                text: ({remap: "Remap", long: "Long Press", double: "Double Tap", cycle: "Cycle", combo: "Combo", macro: "Macro"})[modelData.type]
                                       // every Global binding says so (also on the Global profile itself), in colour
                                       + (modelData.scope === "" ? "  ·  <font color=\"" + Theme.accent + "\"><b>Global</b></font>"
                                          : modelData.overrides ? "  ·  replaces Global" : "")

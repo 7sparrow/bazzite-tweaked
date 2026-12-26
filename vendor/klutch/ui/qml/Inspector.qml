@@ -20,6 +20,7 @@ Rectangle {
     signal comboRequested(string device, string code)
     signal captureCancelled()
     signal captureConfirmed()
+    signal macroPicked(string send)  // instead of pressing the key to send
     signal pickCode(string code)      // the D-pad: a direction chosen here
 
     color: Theme.panel
@@ -36,7 +37,7 @@ Rectangle {
         return []
     }
     readonly property bool isWheel: code.startsWith("WHEEL_")
-    readonly property var actionNames: ({remap: "Remap", long: "Long Press", double: "Double Tap", cycle: "Cycle", combo: "Combo"})
+    readonly property var actionNames: ({remap: "Remap", long: "Long Press", double: "Double Tap", cycle: "Cycle", combo: "Combo", macro: "Macro"})
 
     function add(action) {
         if (!code) {
@@ -167,6 +168,8 @@ Rectangle {
                 }
                 ColumnLayout {
                     id: capCol
+                    readonly property bool macroOk: !!insp.capture && !insp.capture.confirm && insp.capture.action !== "cycle"
+                                                    && (!insp.capture.step || insp.capture.step === "send")
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
                     spacing: 6
                     Text {
@@ -183,6 +186,7 @@ Rectangle {
                                     : "New Combo 2/3: press the second input")
                               : insp.capture.step === "send" ? (insp.capture.preset ? "Combo 2/2: press the key to send"
                                                                                    : "New Combo 3/3: press the key to send")
+                              : insp.capture.action === "macro" ? "Macro" + (insp.capture.fromSource ? " 2/2" : "") + ": record the presses to send"
                               : insp.actionNames[insp.capture.action] + (insp.capture.fromSource ? " 2/2" : "")
                                 + ": press the key or button to send"
                         color: insp.capture && insp.capture.confirm ? Theme.accent : Theme.good
@@ -195,14 +199,29 @@ Rectangle {
                                 + "If that goes wrong: Pause/Break on the keyboard turns all remapping off instantly."
                               : insp.capture && insp.capture.step === "source"
                               ? "On the " + insp.capture.device + ", or click it on the drawing."
+                              : insp.capture && insp.capture.action === "macro"
+                              ? "Click Record a macro, play the presses, then click Stop. It plays when you press the button; for a "
+                                + "double tap or a long press, cancel, pick that action and record there."
                               : "On the keyboard, mouse or controller, or click it on the drawing. "
                                 + "(Left clicks are ignored here: to send left click, click it on the mouse drawing or type it.)"
                         color: Theme.dim; font.pixelSize: 11
                     }
-                    RowLayout {
-                        Button { visible: insp.capture && insp.capture.confirm; text: "Remap left click anyway"
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Button { visible: !!insp.capture && insp.capture.confirm === true; text: "Remap left click anyway"
                                  onClicked: insp.captureConfirmed() }
                         Button { text: "Cancel"; onClicked: insp.captureCancelled() }
+                        // only where the key to send is asked for; a cycle's steps can't be macros
+                        MacroRecorder {
+                            visible: capCol.macroOk
+                            width: mine ? parent.width : implicitWidth
+                            onRecorded: send => insp.macroPicked(send)
+                        }
+                        MacroPicker {
+                            wanted: capCol.macroOk
+                            onPicked: send => insp.macroPicked(send)
+                        }
                     }
                 }
             }
@@ -241,18 +260,18 @@ Rectangle {
                 Repeater {
                     model: insp.isWheel ? [{t: "Combo", v: "combo"}]
                          : [{t: "Remap", v: "remap"}, {t: "Long Press", v: "long"}, {t: "Double Tap", v: "double"},
-                            {t: "Cycle", v: "cycle"}, {t: "Combo", v: "combo"}]
+                            {t: "Cycle", v: "cycle"}, {t: "Combo", v: "combo"}, {t: "Macro", v: "macro"}]
                     delegate: Button {
                         required property var modelData
                         // one single press (remap or cycle), one double tap and one long press per button
-                        readonly property string slot: modelData.v === "remap" || modelData.v === "cycle" ? "single" : modelData.v
+                        readonly property string slot: modelData.v === "remap" || modelData.v === "cycle" || modelData.v === "macro" ? "single" : modelData.v
                         readonly property bool taken: slot !== "combo" && insp.shown.some(b =>
                             b.enabled && b.action !== "combo" && b.trigger === insp.code
                             && (b.action === "remap" || b.action === "cycle" ? "single" : b.action) === slot)
                         text: modelData.t
                         enabled: !taken
                         ToolTip.visible: hovered && taken
-                        ToolTip.text: "This button already has a " + ({single: "single press (Remap or Cycle)",
+                        ToolTip.text: "This button already has a " + ({single: "single press (Remap, Macro or Cycle)",
                                       double: "Double Tap", long: "Long Press"})[slot] + ". Edit that one, or switch it off first."
                         hoverEnabled: true
                         onClicked: insp.add(modelData.v)

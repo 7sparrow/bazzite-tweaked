@@ -10,6 +10,8 @@ Module map:
     mice.py             mouse drawings (from Piper) and onboard button mappings (from ratbagd)
     gamesir.py          GameSir Konnect's games and pad mappings (optional)
     device_scan.py      what's plugged in
+    macro_recorder.py   recording a macro, and its text <-> steps for the editor
+    macro_filter.py     ignores the controller's own macros while a press is recorded
     live_input.py       presses as they happen (live view, Record Input)
     remapper_status.py  is the remapper running/paused, and the press timing charts
 """

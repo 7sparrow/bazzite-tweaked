@@ -10,6 +10,12 @@ WHEEL_UP, WHEEL_DOWN = -1, -2
 WHEEL_NAMES = {WHEEL_UP: "WHEEL_UP", WHEEL_DOWN: "WHEEL_DOWN"}
 # Not a key but something Klutch does, usable as an output: pick a window and force-close it (window_kill.py).
 KILL_WINDOW = -3
+# Macros get a pseudo code each, from here down, the first time they're read (see macro.py).
+MACRO_FIRST = -100
+MACRO_MAX_MS = 10000   # longest press or pause of one step
+MACRO_MODES = ("HOLD", "TOGGLE")   # a word before the steps: repeat while held / until pressed again
+_macros = {}           # code -> (text, [(button code, held ms, pause ms)], mode)
+_macro_codes = {}      # text -> code
 
 # --- mouse ---
 MOUSE_BTNS = list(range(e.BTN_LEFT, e.BTN_TASK + 1))
@@ -41,12 +47,67 @@ def code_name(code):
         return WHEEL_NAMES[code]
     if code == KILL_WINDOW:
         return "KILL_WINDOW"
+    if code in _macros:
+        return _macros[code][0]
     n = e.KEY.get(code) or e.BTN.get(code) or str(code)
     if isinstance(n, (list, tuple)):
         # Prefer the Xbox label (BTN_Y) over the position name (BTN_WEST).
         n = [x for x in n if x != "KEY_MIN_INTERESTING"] or n  # KEY_MUTE's odd alias
         return next((x for x in n if x in ("BTN_A", "BTN_B", "BTN_X", "BTN_Y")), n[0])
     return n
+
+
+def macro_steps(code):
+    """[(button code, held ms, pause ms)] of a macro's code, or None for anything else."""
+    return _macros[code][1] if code in _macros else None
+
+
+def macro_mode(code):
+    """"HOLD" or "TOGGLE" for a macro that repeats, "" for one that plays once (or anything else)."""
+    return _macros[code][2] if code in _macros else ""
+
+
+def holds_macro(out):
+    """Whether an output (one code or a chord) has a macro that repeats while the button is held."""
+    return any(macro_mode(c) == "HOLD" for c in keys_of(out))
+
+
+def split_macro(name):
+    """"MACRO HOLD A:136:746 RS:158" -> ("HOLD", ["A:136:746", "RS:158"])."""
+    parts = str(name).split()[1:]
+    if parts and parts[0].upper() in MACRO_MODES:
+        return parts[0].upper(), parts[1:]
+    return "", parts
+
+
+def is_macro(name):
+    return str(name).strip().upper().startswith("MACRO ")
+
+
+def _resolve_macro(name, kind):
+    """"MACRO A:136:746 RS:158" -> its code. The pause may be left out (0)."""
+    steps = []
+    mode, parts = split_macro(name)
+    for part in parts:
+        bits = part.split(":")
+        try:
+            held, pause = int(bits[1]), int(bits[2]) if len(bits) > 2 else 0
+            if len(bits) > 3 or not (1 <= held <= MACRO_MAX_MS and -held <= pause <= MACRO_MAX_MS):
+                raise ValueError
+        except (ValueError, IndexError):
+            raise ValueError(f"macro step {part!r}: use button:held ms:pause ms, each up to {MACRO_MAX_MS} "
+                             "(a pause below 0 overlaps the next step, by at most the time held)") from None
+        code = resolve(bits[0], kind)
+        if code < 0:
+            raise ValueError(f"macro step {part!r}: a macro can only press keys and buttons")
+        steps.append((code, held, pause))
+    if not steps:
+        raise ValueError("the macro has no steps")
+    text = " ".join(["MACRO"] + ([mode] if mode else []) + [f"{code_name(c)}:{h}:{p}" for c, h, p in steps])
+    if text not in _macro_codes:
+        code = MACRO_FIRST - len(_macros)
+        _macro_codes[text], _macros[code] = code, (text, steps, mode)
+    return _macro_codes[text]
 
 
 def keys_of(out):
@@ -61,6 +122,8 @@ def out_name(out):
 def resolve(name, kind):
     """Button name from the bindings file -> code. Short names prefer the binding's own device ("BACK" is the
     View button on a controller and the back thumb button on a mouse). Raises ValueError for unknown names."""
+    if is_macro(name):
+        return _resolve_macro(name, kind)
     n = str(name).strip().upper().replace(" ", "_")
     if n == "KILL_WINDOW":
         return KILL_WINDOW

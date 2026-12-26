@@ -363,14 +363,13 @@ QQC2.ScrollView {
                 readonly property string floor: { backend.revision; return backend.calibratedFloor(view.app) }
                 description: "Light kept in the dark refresh. Higher = less flicker, less sharp"
                     + (floor === "" ? "" : ". Changing it loads the colours measured at " + floor + "%")
-                QQC2.Slider {
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 11
-                    from: 0; to: 1; stepSize: 0.05
-                    snapMode: QQC2.Slider.SnapAlways
-                    value: view.n("dark_level")
-                    onMoved: { view.set("dark_level", view.num(value, 2)); value = Qt.binding(() => view.n("dark_level")) }
+                Choice {
+                    // 12-22: only the two measured levels; another value set earlier stays in the list until 0 % or 5 % is picked
+                    readonly property string level: view.num(view.n("dark_level"), 2)
+                    options: [{ text: "0%", value: "0" }, { text: "5%", value: "0.05" }].concat(level === "0" || level === "0.05" ? [] : [{ text: Math.round(Number(level) * 100) + "% (not measured)", value: level }])
+                    current: level
+                    onChosen: value => view.set("dark_level", value)
                 }
-                QQC2.Label { text: Math.round(view.n("dark_level") * 100) + "%"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6; horizontalAlignment: Text.AlignRight }
             }
             SettingRow {
                 app: view.app; keys: ["method"]

@@ -31,6 +31,14 @@ Any keyboard, mouse or Xbox-style controller works without the optional parts.
 | Combo | while one input is held, another sends a key instead (any devices, the scroll wheel too) | `klutch/actions/combo.py` |
 | Several on one button | single press + double tap + long press on the same button | `klutch/actions/multi.py` |
 
+**Macros**: a binding can also send a series of presses with their own timing, on any device. In the window, *Record a
+macro* and play it (presses may overlap; left clicks and stick movement aren't recorded), then edit its steps: button,
+how long it's held, the wait after it. It plays once per press, repeats while the button is held, or repeats until the
+next press (On / off). *Use a macro from Konnect* copies one from a back button in GameSir Konnect (needs `konnect_data`
+under `[integrations]`; remove it from the controller there, or both play). In the file:
+`send = "MACRO A:136:100 A:142:100 RS:158"`, each step being button:held ms:pause ms; a pause below 0 overlaps the next
+step; `MACRO HOLD ...` and `MACRO TOGGLE ...` repeat (`klutch/macro.py`).
+
 **Kill window** (type it as what a button sends, `KILL_WINDOW` in the file): opens KWin's window picker; put the
 crosshair on a stuck window and press A to force-close it, B to cancel. A and B only do that while the picker is open.
 Other buttons: `[kill_window] confirm / cancel` in the bindings file. The desktop and panels are never closed.

@@ -23,9 +23,11 @@ from .axes import AxisButtons
 from .bindings import BindingSet
 from .devices import open_sources
 from .grabber import Grabber, pad_kind_from, wait_until_released
+from .lock_screen import LockPad, LockWatch, wake_pipe
 from .pad_hider import PADS, PadHider
 from .names import WHEEL_DOWN, WHEEL_UP, code_name
 from .output import Router, emit_keys, make_keys_device
+from .running_games import RunningGames
 from .seen_buttons import SeenButtons
 
 CONFIG_CHECK_SECS = 0.25
@@ -54,6 +56,7 @@ class Engine:
         self.konnect_mtime = None
         self.focused = None   # the focused window
         self.pending_windows = []
+        self.running_games = None   # running_games.py, only in the service
 
     # --- start and stop ---
     def run(self):
@@ -84,6 +87,7 @@ class Engine:
         # [integrations] hide_pad_from_steam, applied from the loop (the helper asks it). Read here, not only at the
         # first profile switch/reload: that left Steam seconds after a Klutch start to grab the real pad.
         self.hide_pad = self.current[2].get("hide_pad", False)
+        self.lock_screen_on = self.current[2].get("lock_screen", True)
         self.hider = PadHider(wants=self._hide_wanted, holds=self.grabber.holds)
         self.hider.listen()
         self.grabber.hider = self.hider
@@ -103,12 +107,22 @@ class Engine:
             print(f"Pause/Break (or: kill -USR1 {os.getpid()}) toggles the remapping on/off.\n", flush=True)
             signal.signal(signal.SIGUSR1, lambda *_: self.toggle_requests.append(1))
             signal.signal(signal.SIGTERM, self._stop)   # systemctl stop: clean up like Ctrl+C
+            if self.args.service and integrations.get("share_games", True):
+                self.running_games = RunningGames(self.config_path, log=lambda m: print(m, flush=True))
+                self.running_games.start()
             self._start_window_watch()
+            self.lock_watch = LockWatch(wake_pipe(self.wake_w))
+            self.lock_pad = LockPad(self.lock_watch, lambda code, value: emit_keys(self.route, code, value))
+            self.lock_watch.start()
             self.loop()
         except KeyboardInterrupt:
             pass
         finally:
             faulthandler.cancel_dump_traceback_later()
+            if self.running_games:
+                self.running_games.stop()
+            if hasattr(self, "lock_pad"):
+                self.lock_pad.leave()
             if hasattr(self, "bindings"):
                 self.bindings.retire_all()
             self.grabber.release_all()
@@ -125,6 +139,7 @@ class Engine:
         if settings is not None:
             self.grabber.set_disabled(settings["disabled"])
             self.hide_pad = settings.get("hide_pad", False)
+            self.lock_screen_on = settings.get("lock_screen", True)
             if "kill_buttons" in settings:
                 self.route.killer.set_buttons(*settings["kill_buttons"])
         lines = self.bindings.apply(mode, binds, self.grabber.uis, self.sources)
@@ -222,6 +237,11 @@ class Engine:
             os.write(self.wake_w, b"w")
         except OSError:
             pass
+        if self.running_games:   # after waking the loop: this reads /proc and must not hold up a profile switch
+            try:
+                self.running_games.window(win)
+            except Exception as err:   # never let it end window detection
+                print(f"!! running games: {err}", flush=True)
 
     def _detection_status(self, ok, msg):
         """For the UI's warning: whether window detection works, and why not (only the service writes it)."""
@@ -266,6 +286,22 @@ class Engine:
         # a pad switched off in Klutch isn't grabbed, so it must stay visible (or it would work nowhere)
         return all(f"{v:04x}:{p:04x}" not in self.grabber.disabled for v, p in pads)
 
+    def follow_lock(self):
+        """The screen was locked or unlocked: hand the controller to the lock screen, or back (lock_screen.py)."""
+        if self.lock_watch.locked:
+            self.bindings.stop_macros()   # a repeating one would type on the lock screen
+        on = self.lock_watch.locked and self.lock_screen_on
+        if on == self.lock_pad.active:
+            return
+        if on:
+            if self.grabber.uis.get("controller") is not None:
+                self._device_lost("controller")   # let go of everything: Steam won't see the releases
+                self.grabber._release_pad()
+            self.lock_pad.enter()
+        else:
+            self.lock_pad.leave()
+        print(f"lock screen: controller {'moves the pointer' if on else 'back to normal'}", flush=True)
+
     def _device_lost(self, kind):
         self.held.get(kind, set()).clear()
         for key in [k for k in self.pressed_by if k[0] == kind]:
@@ -283,6 +319,9 @@ class Engine:
             faulthandler.dump_traceback_later(WATCHDOG_SECS, exit=False)
             dls = [x for x in (t.deadline() for t in self.bindings.all()) if x]
             timeout = max(0, min(dls) - time.time()) if dls else IDLE_WAKE_SECS
+            due = self.lock_pad.deadline()
+            if due is not None:
+                timeout = min(timeout, max(0, due - time.monotonic()))
             up = grabber.uhid_pad()
             hider = self.hider
             hider.set_enabled(self._hide_wanted())   # only runs the helper when it changes
@@ -314,6 +353,8 @@ class Engine:
             if self.wake_r in r:
                 r.remove(self.wake_r)
                 self.follow_window()
+            self.follow_lock()
+            self.lock_pad.move()
             while self.toggle_requests:
                 self.toggle_requests.pop()
                 self.flip()
@@ -345,9 +386,11 @@ class Engine:
                     events = list(d.read())
                 except OSError:
                     print(f"{d.name} disconnected; carrying on and grabbing it again when it's back", flush=True)
+                    self.lock_pad.forget(d.path)
                     grabber.detach(d, kind)
                     continue
                 if kind == "controller":
+                    events = [ev for ev in events if not self.lock_pad.take(d, ev)]
                     events = self.axes.convert(d, events, self.paused)
                 else:
                     self._note_kbm(d.name, events)
@@ -482,6 +525,8 @@ class Engine:
                 kind_used[w] = c
                 if c.hold_secs:
                     c.arm(w, ts)
+                    if hold_tap:
+                        hold_tap.combo_armed()
                 else:
                     c.press(ts, timed=False)
                     if hold_tap:
@@ -489,6 +534,8 @@ class Engine:
                 return True
         if c and c.hold_secs and c.pending is None:
             c.arm(ev.code, ts)  # fires later from on_timeout, or not at all
+            if self._hold_action(c):
+                self._hold_action(c).combo_armed()
             kind_used[ev.code] = c
             return True
         if c:

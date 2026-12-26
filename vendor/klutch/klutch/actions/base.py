@@ -3,6 +3,7 @@
 The engine talks to every action through the same few calls:
     on_trigger(value, ts)  the button went down (1), up (0) or repeated (2); ts = the event's own timestamp
     flush()                another button went down: settle anything pending first, so the order of presses holds
+    combo_armed()          a combo that needs both buttons held for a while may be starting: no long press this time
     cancel()               the button was just used as a combo's hold button: don't fire its own action
     deadline()             the time something is due (a window running out), or None
     on_timeout(now)        that time has come
@@ -84,6 +85,9 @@ class Action:
         raise NotImplementedError
 
     def flush(self):
+        pass
+
+    def combo_armed(self):
         pass
 
     def cancel(self):

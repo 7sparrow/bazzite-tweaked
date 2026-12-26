@@ -21,11 +21,13 @@ from klutch import config, konnect, paths, steam_library
 from klutch.actions.double_tap import learn
 from klutch.profiles import RULE_FIELDS
 
-from . import autostart, binding_rows, gamesir, remapper_status
+from . import autostart, binding_rows, gamesir, macro_recorder, remapper_status
 from .device_scan import scan_devices
 from .keyboard_layout import keyboard_layout
 from .labels import pretty, pretty_name, typed_code
 from .live_input import LiveInput
+from .macro_filter import MacroFilter
+from .macro_recorder import MacroRecorder
 from .mice import ratbag_mappings
 from .presets import find_preset, own_profiles
 from .toml_writer import dump_config
@@ -56,6 +58,8 @@ class Backend(QObject):
     autostartChanged = pyqtSignal()
     scanned = pyqtSignal(dict)  # from the scanner thread
     liveEvent = pyqtSignal(str, str, int)  # device kind, code name, value
+    recordingChanged = pyqtSignal()          # a macro recording started, ended or got a press
+    captureEvent = pyqtSignal(str, str, int)  # the same while waiting for a press, minus the controller's own macros
 
     def __init__(self, bindings_path):
         super().__init__()
@@ -89,7 +93,13 @@ class Backend(QObject):
         self.status_timer = QTimer(interval=STATUS_POLL_MS, timeout=self._poll_status)
         self.status_timer.start()
         self._poll_status()
-        threading.Thread(target=LiveInput(self.liveEvent.emit).run, daemon=True).start()
+        self._filter = MacroFilter(self.captureEvent.emit, lambda: gamesir.pad_macros(self._cfg))
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.timeout.connect(self._settle_capture)
+        self.liveEvent.connect(self._filter_live)
+        self._recorder = MacroRecorder(self.recordingChanged.emit)
+        threading.Thread(target=LiveInput(self.liveEvent.emit, self._recorder.press).run, daemon=True).start()
 
     # --- bindings file --------------------------------------------------------
 
@@ -817,6 +827,66 @@ class Backend(QObject):
         return {**k, "source": "konnect"} if k else {}
 
     # --- names ---------------------------------------------------------------
+
+    # --- macros ---
+
+    @pyqtSlot(str, str, int)
+    def _filter_live(self, kind, code, value):
+        if self._recorder.on:
+            return   # these presses are the macro, not an answer to "press the key to send"
+        self._filter.event(kind, code, value)
+        due = self._filter.due()
+        if due is None:
+            self._filter_timer.stop()
+        else:
+            self._filter_timer.start(int(due * 1000) + 1)
+
+    def _settle_capture(self):
+        self._filter.settle()
+
+    @pyqtSlot(result="QVariantList")
+    def konnectMacros(self):
+        """The macros GameSir Konnect has, the edited game's first: [{button, send, text, game, own}]."""
+        sid = self._editing[2:] if self._editing.startswith("s:") else ""
+        return [{**m, "text": pretty(m["send"])} for m in gamesir.macros(self._cfg, sid)]
+
+    @pyqtProperty(bool, notify=recordingChanged)
+    def recording(self):
+        return self._recorder.on
+
+    @pyqtProperty(str, notify=recordingChanged)
+    def recordedText(self):
+        return ", ".join(pretty(c) for c in self._recorder.codes())
+
+    @pyqtSlot(QObject)
+    def startRecording(self, owner):
+        """owner: the item with the Stop button; the recording is dropped if it goes away."""
+        self._filter.settle()
+        self._recorder.start()
+        run = self._recording_run = object()
+        owner.destroyed.connect(lambda: self.stopRecording() if self._recording_run is run and self.recording else None)
+        self.recordingChanged.emit()
+
+    @pyqtSlot(result=str)
+    def stopRecording(self):
+        """Ends a recording; the macro's text, "" if nothing was pressed."""
+        send = self._recorder.stop(time.time())
+        self.recordingChanged.emit()
+        return send
+
+    @pyqtSlot(str, str, result="QVariantMap")
+    def macroParts(self, send, kind):
+        """A macro for the step editor: {mode, steps: [{code, name, held, pause}]}. A name that would be read back as
+        another device's button (the A key in a controller's macro) is shown as its code, KEY_A."""
+        def name(code):
+            shown = pretty_name(code, kind)
+            return shown if self.codeFor(shown, kind) == code else code
+        mode, steps = macro_recorder.parse(send)
+        return {"mode": mode, "steps": [{**s, "name": name(s["code"])} for s in steps]}
+
+    @pyqtSlot(str, "QVariantList", result=str)
+    def macroText(self, mode, steps):
+        return macro_recorder.build(mode, steps)
 
     @pyqtSlot(str, str, result=str)
     def checkName(self, name, kind):

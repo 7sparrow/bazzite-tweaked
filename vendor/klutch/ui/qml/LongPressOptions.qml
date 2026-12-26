@@ -47,6 +47,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        visible: lp.sends !== "the macro"   // a macro has its own Once / While held / On / off
         Label { text: "Output"; color: Theme.text; font.pixelSize: 11; Layout.preferredWidth: 80 }
         Segmented {
             Layout.fillWidth: true

@@ -25,6 +25,7 @@ class Multi(Action):
         self.tname = code_name(trigger)
         self.state = "IDLE"
         self.t_down = self.t_up = None
+        self.no_long = False      # this press may be a combo's (combo_armed)
         self.releases = []        # [(when, codes)] outputs to let go of later (tapped singles, tap-style long)
         self.held = []            # outputs down until the button is released (double, hold-style long)
         self.step, self.t_step = 0, None   # a cycle single's position
@@ -86,7 +87,7 @@ class Multi(Action):
                 return
             if self.state == "GAP":  # the double-tap time ran out just now: that was a single
                 self.fire_single(now)
-            self.t_down, self.t_up, self.state = ts, None, "DOWN"
+            self.t_down, self.t_up, self.state, self.no_long = ts, None, "DOWN", False
             return
         if self.state == "DOWN":
             if self.double:
@@ -103,7 +104,7 @@ class Multi(Action):
 
     def deadline(self):
         due = [t for t, _ in self.releases]
-        if self.state == "DOWN" and self.long:
+        if self.state == "DOWN" and self.long and not self.no_long:
             due.append(self.t_down + self.long["secs"])
         if self.state == "GAP":
             due.append(self.t_up + self.double["secs"])
@@ -113,7 +114,7 @@ class Multi(Action):
         for item in [r for r in self.releases if r[0] <= now]:
             self.release(item[1])
             self.releases.remove(item)
-        if self.state == "DOWN" and self.long and now >= self.t_down + self.long["secs"]:
+        if self.state == "DOWN" and self.long and not self.no_long and now >= self.t_down + self.long["secs"]:
             codes = keys_of(self.long["output"])
             self.press(codes)
             if self.long.get("out_style") == "hold":
@@ -132,6 +133,9 @@ class Multi(Action):
         if self.state == "GAP":
             self.fire_single(time.time())
             self.state = "IDLE"
+
+    def combo_armed(self):
+        self.no_long = self.state == "DOWN"
 
     def cancel(self):
         """Used as a combo's hold: none of its own actions fire."""

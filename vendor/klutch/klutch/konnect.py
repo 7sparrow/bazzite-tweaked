@@ -28,6 +28,12 @@ def mapping_file(cfg):
     return os.path.join(d, "mapping", "mapping.json") if d else ""
 
 
+def presets_file(cfg):
+    """Konnect's per-game presets (the pad's settings, macros included)."""
+    d = data_dir(cfg)
+    return os.path.join(d, "presets", "presets.json") if d else ""
+
+
 def current_game(path):
     """The game Konnect has loaded onto the pad (path: its status.json, see status_file()), or None."""
     if not path:

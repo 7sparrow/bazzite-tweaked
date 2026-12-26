@@ -38,11 +38,15 @@ class LongPress(Action):
         self.tname, self.oname = code_name(trigger), out_name(output)
         self.state = "IDLE"
         self.t_down = None
+        self.no_long = False   # this press may be a combo's: only the combo or a short press can come of it
 
     def release_output(self):
         if self.out_down:
             self.emit(self.output, 0)
             self.out_down = False
+
+    def combo_armed(self):
+        self.no_long = self.state == "DOWN"
 
     def cancel(self):
         """The button was used as a combo's hold: don't fire the long press or replay a short press."""
@@ -65,7 +69,7 @@ class LongPress(Action):
 
     def deadline(self):
         due = []
-        if self.state == "DOWN" and self.window != float("inf"):
+        if self.state == "DOWN" and self.window != float("inf") and not self.no_long:
             due.append(self.t_down + self.window)
         if self.state == "SHORT":
             due.append(self.t_short_end)
@@ -79,7 +83,7 @@ class LongPress(Action):
         if self.state == "SHORT" and now >= self.t_short_end:
             self.emit(self.trigger, 0)
             self.state = "IDLE"
-        if self.state != "DOWN" or now < self.t_down + self.window:
+        if self.state != "DOWN" or self.no_long or now < self.t_down + self.window:
             return
         self.emit(self.output, 1)
         self.out_down, self.t_out_end = True, now + self.short_secs
@@ -91,6 +95,8 @@ class LongPress(Action):
         if self.active_mode == "passthrough":
             self.emit(self.trigger, value)
             return
+        if value == 1:
+            self.no_long = False
         if self.instant:
             return self._instant(value, ts)
         if value == 1:

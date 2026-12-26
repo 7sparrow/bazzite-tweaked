@@ -3,7 +3,7 @@ import re
 
 from evdev import ecodes as e
 
-from klutch.names import code_name, resolve_with
+from klutch.names import code_name, is_macro, macro_steps, resolve_with, split_macro
 
 SPECIAL = {"WHEEL_UP": "Wheel ↑", "WHEEL_DOWN": "Wheel ↓", "BTN_SIDE": "Back", "BTN_EXTRA": "Forward",
            "BTN_TL": "LB", "BTN_TR": "RB", "BTN_SELECT": "View", "BTN_START": "Menu", "BTN_MODE": "Guide",
@@ -22,11 +22,19 @@ def pretty(name):
     """An evdev code name as shown: BTN_Y -> Y, KEY_LEFTSHIFT -> Left Shift, WHEEL_UP -> Wheel ↑."""
     if name in SPECIAL:
         return SPECIAL[name]
+    if is_macro(name):   # "Macro (A, A, Right stick), repeats"
+        mode, parts = split_macro(name)
+        return "Macro (" + ", ".join(pretty(p.split(":")[0]) for p in parts) + ")" + (", repeats" if mode else "")
     n = re.sub(r"^(KEY_|BTN_)", "", name)
     for side in ("LEFT", "RIGHT"):
         if n.startswith(side) and len(n) > len(side):
             return side.title() + " " + n[len(side):].title()
     return n if len(n) <= 3 else n.title()
+
+
+def sent_codes(code):
+    """The keys a sent code presses: a macro's buttons (each once), else the code itself."""
+    return list(dict.fromkeys(s[0] for s in macro_steps(code) or [(code,)]))
 
 
 def output_kind(code):

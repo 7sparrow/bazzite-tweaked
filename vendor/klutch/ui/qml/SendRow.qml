@@ -11,6 +11,8 @@ RowLayout {
     property int row: 0                 // which Sends field; -1: the new, empty one
     property string shown: ""
     readonly property string capKey: sr.row < 0 ? "send#new" : "send#" + sr.row
+    // a macro is copied from Konnect, not typed: its text only shows what it presses
+    readonly property bool isMacro: sr.shown.startsWith("Macro (")
     readonly property var groups: editor.sendGroups(editor.raw.send)
     Layout.fillWidth: true
     spacing: 6
@@ -25,6 +27,10 @@ RowLayout {
     TextField {
         id: stf
         Layout.fillWidth: true
+        readOnly: sr.isMacro && text === sr.shown
+        // show its start
+        onTextChanged: if (sr.isMacro) Qt.callLater(() => { if (sr.isMacro && !stf.activeFocus) stf.ensureVisible(0) })
+        onWidthChanged: if (sr.isMacro && !activeFocus) ensureVisible(0)
         text: sr.shown
         placeholderText: sr.row < 0 ? "type a key, or Record Input" : "e.g. M, F1, START"
         Component.onCompleted: if (sr.row < 0) forceActiveFocus()
@@ -44,7 +50,7 @@ RowLayout {
         // in this field ("D + U"). Leaving without typing one takes the " + " off again.
         onActiveFocusChanged: {
             if (activeFocus) {
-                if (sr.row >= 0 && text.trim() !== "" && text === sr.shown) {
+                if (sr.row >= 0 && !sr.isMacro && text.trim() !== "" && text === sr.shown) {
                     text = sr.shown + " + "
                     cursorPosition = text.length
                 }

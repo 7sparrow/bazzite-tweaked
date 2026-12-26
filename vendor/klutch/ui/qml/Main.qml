@@ -255,8 +255,10 @@ ApplicationWindow {
             if (j >= 0) selIndex = j
             return
         }
+        // "macro" is a remap that sends a macro: only a recorded or copied one answers, not a single press
+        if (c.action === "macro" && !String(code).startsWith("MACRO ")) return
         capture = null
-        const i = backend.addBinding({device: c.device, action: c.action, tap: c.code, send: code})
+        const i = backend.addBinding({device: c.device, action: c.action === "macro" ? "remap" : c.action, tap: c.code, send: code})
         captureError = i < 0 ? backend.fileError : ""
         if (i >= 0) selIndex = i   // show the new binding on the right
         captured = code
@@ -267,15 +269,16 @@ ApplicationWindow {
 
     Connections {
         target: backend
-        function onLiveEvent(kind, code, value) {
+        function onCaptureEvent(kind, code, value) {
             // While waiting for the key to send: a left click is you using this window (the Cancel button, the
             // drawing), never the answer. To send left click, click it on the mouse drawing or type it.
             // scrolling only answers New Combo's second input; for anything else keep waiting for a real press
             const wheelOk = !code.startsWith("WHEEL_") || (win.capture && win.capture.action === "combo" && win.capture.step === "with")
             if (value && win.capture && !win.capture.confirm && wheelOk && !(kind === "mouse" && code === "BTN_LEFT")) {
                 win.finishCapture(kind === "keys" ? "keyboard" : kind, code)
-                return
             }
+        }
+        function onLiveEvent(kind, code, value) {
             const l = Object.assign({}, win.lit)
             if (value) l[kind + ":" + code] = true; else delete l[kind + ":" + code]
             win.lit = l
@@ -565,6 +568,7 @@ ApplicationWindow {
             onCaptureRequested: action => win.beginCapture(win.view, win.inspCode, action)
             onComboRequested: (device, code) => win.beginComboCapture(device, code)
             onCaptureCancelled: win.capture = null
+            onMacroPicked: send => { if (win.capture) win.finishCapture("controller", send) }
             onCaptureConfirmed: win.capture = Object.assign({}, win.capture, {confirm: false})
             onPickCode: code => win.pick(win.view, code)
           }

@@ -91,6 +91,13 @@ device = "controller"    # can send it. While the crosshair is open (and only th
 action = "long"
 tap = "BTN_TRIGGER_HAPPY"   # the G7's M button
 send = "KILL_WINDOW"
+
+[[bind]]                 # Macro: presses one after another, each button:held ms:pause after it in ms
+enabled = false
+device = "controller"
+action = "long"
+tap = "L4"
+send = "MACRO A:100:100 A:100:100 RS:100"   # MACRO HOLD ... repeats while held, MACRO TOGGLE ... until pressed again
 ms = 500
 
 # [kill_window]          # other buttons for that (not LT, RT or the D-pad)

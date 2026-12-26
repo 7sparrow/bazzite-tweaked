@@ -7,6 +7,7 @@ import json
 import os
 
 from klutch import konnect
+from klutch.names import MACRO_MAX_MS, code_name, resolve
 
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
 
@@ -70,6 +71,81 @@ def decode_profile(raw):
         targets = [CODE_NAMES.get(v, str(v)) for v in raw[at + 3:at + 6] if v not in (0, 255)] if on else []
         buttons[NAMES.get(gs_name, gs_name)] = pad_button(gs_name, targets, turbo=bool(raw[at]))
     return buttons
+
+
+# A paddle's 169 bytes, for its macro: flags at 7 (bit 0: it has one), the number of steps at 10, then 5 bytes a step:
+# button, held ms and the pause after it (both big-endian).
+MACRO_FLAGS, MACRO_COUNT, MACRO_STEPS, PADDLE_SIZE = 7, 10, 11, 169
+
+
+def _macro_code(n):
+    """The name a macro step's button has in Klutch's bindings file, or None if Klutch can't send it."""
+    gs_name = CODE_NAMES.get(n, "")
+    if gs_name.startswith("KB_"):
+        try:
+            return code_name(resolve(gs_name[3:], "keyboard"))
+        except ValueError:
+            return None
+    return CODES.get(gs_name)
+
+
+def decode_macro(raw, at):
+    """The macro of the paddle at byte `at` as Klutch's own macro text ("MACRO BTN_A:136:746 ..."); "" if it has none
+    or a step Klutch can't send."""
+    if not raw[at + MACRO_FLAGS] & 1:
+        return ""
+    count = min(raw[at + MACRO_COUNT], (PADDLE_SIZE - MACRO_STEPS) // 5)
+    steps = []
+    for i in range(count):
+        o = at + MACRO_STEPS + i * 5
+        code = _macro_code(raw[o])
+        if not code:
+            return ""
+        held, pause = raw[o + 1] << 8 | raw[o + 2], raw[o + 3] << 8 | raw[o + 4]
+        last = i == count - 1
+        steps.append(f"{code}:{min(max(held, 1), MACRO_MAX_MS)}:{0 if last else min(pause, MACRO_MAX_MS)}")
+    return "MACRO " + " ".join(steps) if steps else ""
+
+
+def _presets(cfg):
+    path = konnect.presets_file(cfg)
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _paddle_macros(raw):
+    if not isinstance(raw, list) or len(raw) != PROFILE_SIZE:
+        return []
+    found = [(NAMES[n], decode_macro(raw, 64 + 16 * 7 + i * PADDLE_SIZE)) for i, n in enumerate(RAW_PADDLES)]
+    return [(button, macro) for button, macro in found if macro]
+
+
+def macros(cfg, steam_id=""):
+    """[{button, send, game, own}]: every back button macro in Konnect's presets. First the ones the controller has in
+    the Steam game being edited (own: its preset, or Default without one), then the other games'."""
+    data = _presets(cfg)
+    presets = data.get("presets") or {}
+    entries = [("", data.get("default") or {})] + list(presets.items())
+    mine = steam_id if steam_id in presets else ""
+    entries.sort(key=lambda x: x[0] != mine)   # stable: the others keep Konnect's order
+    return [{"button": b, "send": m, "game": p.get("name", "") if sid else "Default", "own": sid == mine}
+            for sid, p in entries for b, m in _paddle_macros(p.get("draft") or p.get("bytes"))]
+
+
+def pad_macros(cfg):
+    """[{button code, steps}]: the macros on the controller right now, for MacroFilter."""
+    data = _presets(cfg)
+    entry = (data.get("presets") or {}).get(data.get("onPad")) or data.get("default") or {}
+    out = []
+    for button, macro in _paddle_macros(entry.get("bytes")):
+        steps = [part.split(":") for part in macro.split()[1:]]
+        out.append({"button": code_name(resolve(button, "controller")),
+                    "steps": [(c, int(held), int(pause)) for c, held, pause in steps]})
+    return out
 
 
 def _read_mapping(cfg):
