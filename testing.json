@@ -1,15 +1,15 @@
 {
  "tag": "testing",
- "run_id": "51176093385",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51176093385",
- "time": "2026-12-22 21:52 UTC",
+ "run_id": "51878754496",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51878754496",
+ "time": "2026-12-26 01:48 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261219.1",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261226",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261219.1",
-  "digest": "sha256:679553fa31bfe5f613d13b1d37db5582079f48b17233d798a17af4f52311d945"
+  "version": "testing-45.20261226",
+  "digest": "sha256:129cde49ef655251851bbb949cfd36f08bb529594d4938a78adf60db3b70c1be"
  },
  "versions": {
   "kwin": "6.8.4-3.fc45",
@@ -90,8 +90,8 @@
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "opened",
+    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
    },
    "03-clamp-after-encode": {
     "ref": "none",
