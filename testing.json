@@ -1,8 +1,8 @@
 {
  "tag": "testing",
- "run_id": "51923110885",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51923110885",
- "time": "2026-12-26 08:57 UTC",
+ "run_id": "51929664963",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51929664963",
+ "time": "2026-12-26 10:15 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261226",
@@ -21,7 +21,7 @@
   "plasma": "6.8.4-2.fc45"
  },
  "kwin": {
-  "built": "kwin 6.8.4-3.fc45 + 4 patch(es) from set 6.8.4",
+  "built": "kwin 6.8.4-3.fc45 + 5 patch(es) from set 6.8.4",
   "stock": "",
   "patches": [
    {
@@ -41,6 +41,11 @@
    },
    {
     "patch": "04-kwin-bfi",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "05-matrix-scale",
     "status": "applied",
     "detail": "applies to kwin 6.8.4"
    }
@@ -90,8 +95,8 @@
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
     "included": false,
-    "state": "opened",
-    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
+    "state": "unknown",
+    "detail": ""
    },
    "03-clamp-after-encode": {
     "ref": "none",
@@ -104,14 +109,20 @@
     "included": false,
     "state": "unknown",
     "detail": "our own patch, no upstream counterpart"
+   },
+   "05-matrix-scale": {
+    "ref": "none",
+    "included": false,
+    "state": "unknown",
+    "detail": "our own patch, no upstream counterpart"
    }
   },
   "mpv": {
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "open",
-    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
+    "state": "unknown",
+    "detail": ""
    }
   }
  }
