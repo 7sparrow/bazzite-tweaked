@@ -3,8 +3,10 @@
 Bazzite (stable + testing) with:
 
 - **KWin HDR direct scanout fixes**: the base's own KWin package rebuilt with
-  `patches/kwin/<version>/` (MR !10567 port, clamp-after-encode, bug 521803 shaper skip).
-  Runtime switches (defaults = the fix): `KWIN_HDRTEST_PLANE_ENCODE=curve|lut|0`, `KWIN_HDRTEST_SKIP_FIRST_LUT=1|0`.
+  `patches/kwin/<version>/` (MR !10567 port, clamp-after-encode, bug 521803 shaper skip,
+  matrix-scale: SDR fullscreen windows keep their colours on an HDR screen).
+  Runtime switches (defaults = the fix): `KWIN_HDRTEST_PLANE_ENCODE=curve|lut|0`, `KWIN_HDRTEST_SKIP_FIRST_LUT=1|0`,
+  `KWIN_HDRTEST_MATRIX_SCALE=1|0`.
 - **amdgpu with the generic DRM COLOR_PIPELINE** (Steam Deck private colour API compiled out), built
   for the image's kernel and loaded from the initramfs by `/usr/libexec/kwin-direct-scanout/load.sh`.
   `kwin-scanout-switch stock|kwin` picks stock amdgpu (gamescope colour path) or ours for the next boot.

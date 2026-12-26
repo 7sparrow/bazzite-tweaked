@@ -5,3 +5,4 @@
 02-mr10567-plane-encode         mr:10567                base=9646884916092ca11224471465169ba3f9a5de1e diff=upstream/02-mr10567-plane-encode.9646884916.diff
 03-clamp-after-encode           none
 04-kwin-bfi                     none
+05-matrix-scale                 none
