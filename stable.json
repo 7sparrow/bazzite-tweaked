@@ -1,8 +1,8 @@
 {
  "tag": "stable",
- "run_id": "51176093385",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51176093385",
- "time": "2026-12-22 21:45 UTC",
+ "run_id": "51923110885",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51923110885",
+ "time": "2026-12-26 08:49 UTC",
  "result": "success",
  "pushed": true,
  "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261221",
@@ -78,7 +78,9 @@
  "lsfg_vk": {
   "built": "lsfg-vk-2.1.0 (sha256 b406baedd07f)"
  },
- "warnings": [],
+ "warnings": [
+  "mesa-libEGL-devel: no Terra mesa-libEGL-devel 26.3.2-1.fc45 available"
+ ],
  "upstream": {
   "kwin": {
    "01-bug521803-skip-shaper-lut": {
@@ -90,8 +92,8 @@
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "opened",
+    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
    },
    "03-clamp-after-encode": {
     "ref": "none",
