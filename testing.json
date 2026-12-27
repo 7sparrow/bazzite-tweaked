@@ -1,15 +1,15 @@
 {
  "tag": "testing",
- "run_id": "51929664963",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51929664963",
- "time": "2026-12-26 10:15 UTC",
+ "run_id": "52170387887",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/52170387887",
+ "time": "2026-12-27 21:06 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261226",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261227",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261226",
-  "digest": "sha256:129cde49ef655251851bbb949cfd36f08bb529594d4938a78adf60db3b70c1be"
+  "version": "testing-45.20261227",
+  "digest": "sha256:ac352c8bc823fdb60c663a2d63331f35ba72b9b784ae3249801d1d40c4b32189"
  },
  "versions": {
   "kwin": "6.8.4-3.fc45",
@@ -89,14 +89,14 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "CONFIRMED",
-    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
+    "state": "unknown",
+    "detail": ""
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "opened",
+    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
    },
    "03-clamp-after-encode": {
     "ref": "none",
@@ -121,8 +121,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
    }
   }
  }
