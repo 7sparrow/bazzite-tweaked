@@ -1,51 +1,87 @@
 {
  "tag": "stable",
- "run_id": "51929664963",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/51929664963",
- "time": "2026-12-26 09:46 UTC",
- "result": "failure",
- "pushed": false,
- "image": "",
- "failed_steps": [
-  "kwin_build"
- ],
+ "run_id": "52252226000",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/52252226000",
+ "time": "2026-12-28 08:07 UTC",
+ "result": "success",
+ "pushed": true,
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:stable and :stable-45.20261228",
+ "failed_steps": [],
  "base": {
-  "version": "45.20261221",
-  "digest": "sha256:f4657136464032661431b24559223ad54e7a1f5181ab5c8718eae0a55259f94c"
+  "version": "45.20261228",
+  "digest": "sha256:be42c89009e806158c96b377d6d21169c10e8a18fcda2df491ce805ecafc4418"
  },
  "versions": {
   "kwin": "6.8.4-3.fc45",
   "mpv": "0.42.0",
   "kernel": "7.3.9-ogc1.1.fc45.x86_64",
-  "low_latency_layer": "",
-  "lsfg_vk": "",
-  "xpad": "",
+  "low_latency_layer": "3138b14ebd05",
+  "lsfg_vk": "lsfg-vk-2.1.0.tar.xz",
+  "xpad": "574ae4ee61f5",
   "plasma": "6.8.4-2.fc45"
  },
  "kwin": {
-  "built": "",
+  "built": "kwin 6.8.4-3.fc45 + 5 patch(es) from set 6.8.4",
   "stock": "",
-  "patches": []
+  "patches": [
+   {
+    "patch": "01-bug521803-skip-shaper-lut",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "02-mr10567-plane-encode",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "03-clamp-after-encode",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "04-kwin-bfi",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   },
+   {
+    "patch": "05-matrix-scale",
+    "status": "applied",
+    "detail": "applies to kwin 6.8.4"
+   }
+  ]
  },
  "mpv": {
-  "built": "",
+  "built": "mpv 0.42.0-1 + 1 patch(es) from set 0.42.0",
   "stock": "",
-  "patches": []
+  "patches": [
+   {
+    "patch": "bypass-kde-scaling",
+    "status": "applied",
+    "detail": "applies to mpv 0.42.0"
+   }
+  ]
  },
  "xpad": {
-  "built": "",
+  "built": "xpad 574ae4e + G7 changes (g7-5)",
   "stock": "",
-  "patches": []
+  "patches": [
+   {
+    "patch": "g7-paddles",
+    "status": "applied",
+    "detail": "G7 Pro 8K paddles + extras on xpad 574ae4e (g7-5) for 7.3.9-ogc1.1.fc45.x86_64"
+   }
+  ]
  },
  "kstacks": {
-  "built": ""
+  "built": "kstacks2 for Plasma 6.8.4 (/usr/lib64/qt6/plugins/plasma/applets/org.kde.plasma.icontasks.kstacks2.so)"
  },
  "low_latency_layer": {
-  "built": "",
+  "built": "upstream 3138b14ebd059cd540444771dd184fbf7ead2a12 + fix-issue39-pending-cmdbufs.patch, Vulkan-Utility-Libraries v1.4.363 static",
   "warn": ""
  },
  "lsfg_vk": {
-  "built": ""
+  "built": "lsfg-vk-2.1.0 (sha256 b406baedd07f)"
  },
  "warnings": [],
  "upstream": {
@@ -59,8 +95,8 @@
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "opened",
+    "detail": "KWin MR !10567 opened: compositor: only move the encode to post blending if the plane can't do it"
    },
    "03-clamp-after-encode": {
     "ref": "none",
@@ -85,8 +121,8 @@
    "bypass-kde-scaling": {
     "ref": "gh:mpv-player/mpv#18917",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "open",
+    "detail": "mpv-player/mpv PR #18917 open: Wayland: target_ref_luma support"
    }
   }
  }
