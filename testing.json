@@ -1,15 +1,15 @@
 {
  "tag": "testing",
- "run_id": "52170387887",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/52170387887",
- "time": "2026-12-27 21:06 UTC",
+ "run_id": "52432097684",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/52432097684",
+ "time": "2026-12-29 02:29 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261227",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261229.1",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261227",
-  "digest": "sha256:ac352c8bc823fdb60c663a2d63331f35ba72b9b784ae3249801d1d40c4b32189"
+  "version": "testing-45.20261229.1",
+  "digest": "sha256:40c1ab851e5055d62aafad47098ee387a7923f3832c542ce26cd9cbb8d382ab4"
  },
  "versions": {
   "kwin": "6.8.4-3.fc45",
