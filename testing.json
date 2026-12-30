@@ -1,15 +1,15 @@
 {
  "tag": "testing",
- "run_id": "52432097684",
- "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/52432097684",
- "time": "2026-12-29 02:29 UTC",
+ "run_id": "52743188090",
+ "run_url": "https://github.com/7sparrow/bazzite-tweaked/actions/runs/52743188090",
+ "time": "2026-12-30 11:55 UTC",
  "result": "success",
  "pushed": true,
- "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261229.1",
+ "image": "ghcr.io/7sparrow/bazzite-tweaked:testing and :testing-testing-45.20261230.1",
  "failed_steps": [],
  "base": {
-  "version": "testing-45.20261229.1",
-  "digest": "sha256:40c1ab851e5055d62aafad47098ee387a7923f3832c542ce26cd9cbb8d382ab4"
+  "version": "testing-45.20261230.1",
+  "digest": "sha256:79c9a5b872c4107163601ca380b0dc75b7cd52c7341339402a9e9c80cba5415a"
  },
  "versions": {
   "kwin": "6.8.4-3.fc45",
@@ -89,8 +89,8 @@
    "01-bug521803-skip-shaper-lut": {
     "ref": "bug:521803",
     "included": false,
-    "state": "unknown",
-    "detail": ""
+    "state": "CONFIRMED",
+    "detail": "KDE bug 521803 CONFIRMED: Noticable banding in HDR games with \"Prefer efficiency\" on 9070XT after upgradin"
    },
    "02-mr10567-plane-encode": {
     "ref": "mr:10567",
